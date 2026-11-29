@@ -319,12 +319,16 @@ class _CitizenAnnouncementDialogState extends State<_CitizenAnnouncementDialog> 
                                 style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
                               ),
                             ),
-                            const Spacer(),
-                            Text(
-                              'By ${a.createdByName}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: isDark ? Colors.white60 : AppColors.muted,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'By ${a.createdByName}',
+                                textAlign: TextAlign.end,
+                                softWrap: true,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isDark ? Colors.white60 : AppColors.muted,
+                                ),
                               ),
                             ),
                           ],

@@ -50,9 +50,10 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     return AuthLayout(
-      child: Form(
-        key: _form,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      child: AutofillGroup(
+        child: Form(
+          key: _form,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const AnnouncementSlideshow(),
           Text('Welcome',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
@@ -142,6 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ]),
       ),
+    ),
     );
   }
 }

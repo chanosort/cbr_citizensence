@@ -139,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: const Text(
           'Cabadbaran CitizenSense\n\n'
           'AI-powered Citizen Complaint & Service Routing System for the City Government of Cabadbaran, Agusan del Norte.\n\n'
-          'Powered by Hybrid TF-IDF + Multinomial Naive Bayes & Multilingual NLP (Cebuano, Tagalog, English).',
+          'Powered by Calibrated LinearSVC (TF-IDF word & character n-grams), One-vs-Rest Multi-Label Office Routing & Multilingual NLP (Cebuano, Tagalog, English).',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
@@ -1032,6 +1032,7 @@ class _AnnouncementsManagerDialogState extends State<_AnnouncementsManagerDialog
                                   Text(a.content, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
                                   const SizedBox(height: 6),
                                   Text('${a.category} · By ${a.createdByName} (${a.createdByRole})',
+                                      softWrap: true,
                                       style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                                   if (widget.isAdmin || a.status == 'pending') ...[
                                     const SizedBox(height: 6),
