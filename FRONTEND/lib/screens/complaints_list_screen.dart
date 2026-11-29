@@ -157,6 +157,7 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           child: TextField(
             controller: _search,
             onChanged: (_) => setState(() => _shown = _pageSize),
+            autofillHints: const [],
             decoration: const InputDecoration(
               hintText: 'Search by title, category, or #id',
               prefixIcon: Icon(Icons.search_rounded, size: 20),

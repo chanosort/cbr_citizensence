@@ -421,6 +421,7 @@ class _FeedbackCardState extends State<_FeedbackCard> {
               minLines: 2,
               maxLines: 4,
               maxLength: 400,
+              autofillHints: const [],
               decoration: const InputDecoration(
                 labelText: 'Feedback comment (optional)',
                 hintText: 'Share your experience with the office response...',
@@ -575,6 +576,7 @@ class _UpdateCardState extends State<_UpdateCard> {
               minLines: 3,
               maxLines: 5,
               maxLength: 500,
+              autofillHints: const [],
               decoration: const InputDecoration(
                 labelText: 'Response to the citizen (optional)',
                 alignLabelWithHint: true,
