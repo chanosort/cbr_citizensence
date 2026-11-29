@@ -1,0 +1,83 @@
+=== Cabadbaran CitizenSense Classifier Evaluation ===
+Research basis: Madyatmadja et al. (2023) & Karsana et al. (2023)
+Total examples: 2668 | Classes: 11
+
+Per-category counts:
+  Road & Infrastructure           : 888
+  Traffic & Transport             : 473
+  Noise & Public Nuisance         : 348
+  Garbage & Sanitation            : 256
+  Drainage & Flooding             : 177
+  Health Concerns                 : 151
+  Streetlights & Electricity      : 121
+  Peace, Order & Public Safety    : 93
+  Social Welfare & Assistance     : 90
+  Other Concerns                  : 51
+  Prohibited / Invalid            : 20
+
+=== Tuning LinearSVC C via 3-Fold Stratified CV (Macro F1) ===
+  C=0.25 -> CV Macro F1 = 0.9066
+  C=0.5  -> CV Macro F1 = 0.9208
+  C=1.0  -> CV Macro F1 = 0.9211
+  C=2.0  -> CV Macro F1 = 0.9214
+Selected C = 2.0
+
+=== Held-Out Test Set Model Comparison (80/20 Stratified Split) ===
+  LinearSVC (balanced) + CalibratedCV [Primary]    | Accuracy:  95.88% | Macro F1: 0.9417
+  MultinomialNB [Baseline]                         | Accuracy:  93.63% | Macro F1: 0.8543
+  LogisticRegression (balanced)                    | Accuracy:  95.32% | Macro F1: 0.9321
+  Small MLPClassifier (64,)                        | Accuracy:  96.63% | Macro F1: 0.9464
+
+=== Primary Model Per-Class Precision / Recall / F1 ===
+                              precision    recall  f1-score   support
+
+         Drainage & Flooding     0.9688    0.8857    0.9254        35
+        Garbage & Sanitation     0.9623    1.0000    0.9808        51
+             Health Concerns     0.8108    1.0000    0.8955        30
+     Noise & Public Nuisance     0.9855    0.9714    0.9784        70
+              Other Concerns     0.9091    1.0000    0.9524        10
+Peace, Order & Public Safety     0.7083    0.8947    0.7907        19
+        Prohibited / Invalid     1.0000    1.0000    1.0000         4
+       Road & Infrastructure     0.9884    0.9551    0.9714       178
+ Social Welfare & Assistance     1.0000    0.8889    0.9412        18
+  Streetlights & Electricity     1.0000    0.8750    0.9333        24
+         Traffic & Transport     0.9895    0.9895    0.9895        95
+
+                    accuracy                         0.9588       534
+                   macro avg     0.9384    0.9509    0.9417       534
+                weighted avg     0.9640    0.9588    0.9599       534
+
+=== Confusion Matrix (rows=true, cols=pred) ===
+              Drainage & F Garbage & Sa Health Conce Noise & Publ Other Concer Peace, Order Prohibited / Road & Infra Social Welfa Streetlights Traffic & Tr
+Drainage & F            31            0            1            0            1            1            0            1            0            0            0
+Garbage & Sa             0           51            0            0            0            0            0            0            0            0            0
+Health Conce             0            0           30            0            0            0            0            0            0            0            0
+Noise & Publ             0            0            1           68            0            1            0            0            0            0            0
+Other Concer             0            0            0            0           10            0            0            0            0            0            0
+Peace, Order             0            0            2            0            0           17            0            0            0            0            0
+Prohibited /             0            0            0            0            0            0            4            0            0            0            0
+Road & Infra             1            0            2            1            0            3            0          170            0            0            1
+Social Welfa             0            1            0            0            0            1            0            0           16            0            0
+Streetlights             0            1            1            0            0            1            0            0            0           21            0
+Traffic & Tr             0            0            0            0            0            0            0            1            0            0           94
+
+=== Multi-Label Office Routing (OneVsRestClassifier, threshold=0.4) ===
+  Office Macro F1: 0.9493
+
+=== Manual Multilingual & Multi-Topic Sample Tests ===
+  [Cebuano] "Walay tubig diri sa among barangay sukad pa gahapon kay buslot ang tubo."
+    -> category=Road & Infrastructure | conf=0.72 | offices=[1] | flagged=False | needs_review=False | priority=high | sentiment=negative
+  [Tagalog] "Sira ang streetlight sa kanto at sobrang dilim ng kalsada sa gabi."
+    -> category=Streetlights & Electricity | conf=0.85 | offices=[1] | flagged=False | needs_review=False | priority=medium | sentiment=negative
+  [English] "Garbage has not been collected for four days and the pile smells terrible."
+    -> category=Garbage & Sanitation | conf=0.89 | offices=[3] | flagged=False | needs_review=False | priority=medium | sentiment=negative
+  [Taglish] "Barado yung drainage canal kaya nag-flood agad sa street namin."
+    -> category=Drainage & Flooding | conf=0.94 | offices=[5] | flagged=False | needs_review=False | priority=high | sentiment=negative
+  [Multi-topic] "Barado ang kanal mao nga nibaha ug wala gihakot ang basura sa dalan."
+    -> category=Drainage & Flooding | conf=0.88 | offices=[5, 3] | flagged=False | needs_review=False | priority=medium | sentiment=negative
+  [Prohibited/Invalid] "dili lagi ma chnage ang picture, nag try ko mag upload pero ayaw nya"
+    -> category=Prohibited / Invalid | conf=0.91 | offices=[] | flagged=True | needs_review=False | priority=low | sentiment=negative
+    -> flag_reason=Flagged by prohibited keyword rule ("chnage ang picture", "mag upload", "dili lagi ma chnage").
+  [Prohibited/Joke] "haha just testing this app charot lang"
+    -> category=Prohibited / Invalid | conf=0.89 | offices=[] | flagged=True | needs_review=False | priority=low | sentiment=neutral
+    -> flag_reason=Flagged by prohibited keyword rule ("haha", "just testing", "charot", "charot lang").
