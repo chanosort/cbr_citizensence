@@ -52,31 +52,16 @@ APP_EMAIL_FROM = os.getenv('APP_EMAIL_FROM', SMTP_USER).strip()
 if not JWT_SECRET:
     raise RuntimeError('JWT_SECRET is missing. Set a long random secret in backend/.env.')
 
-db_engine = None
-if DATABASE_URL:
-    try:
-        candidate_engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-        with candidate_engine.connect() as conn:
-            pass
-        db_engine = candidate_engine
-        print('Connected to PostgreSQL successfully.')
-    except Exception as e:
-        print(f'\n[DATABASE WARNING] Could not connect to PostgreSQL: {e}')
-        print('Falling back to SQLite (citizensense.db) so user registration and OTP stay fully operational.\n')
+if not DATABASE_URL:
+    raise RuntimeError('DATABASE_URL is missing. Set a PostgreSQL connection string in environment or .env.')
 
-if db_engine is None:
-    candidates = [
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), 'citizensense.db'),
-        os.path.join(os.getcwd(), 'citizensense.db'),
-        os.path.join(os.getcwd(), 'BACKEND', 'citizensense.db'),
-    ]
-    sqlite_path = candidates[0]
-    for p in candidates:
-        if os.path.exists(p) and os.path.getsize(p) > 10000:
-            sqlite_path = p
-            break
-    db_engine = create_engine(f'sqlite:///{sqlite_path}', connect_args={'check_same_thread': False})
-    print(f'Using SQLite database at {sqlite_path}')
+try:
+    db_engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    with db_engine.connect() as conn:
+        pass
+    print('Connected to PostgreSQL successfully.')
+except Exception as e:
+    raise RuntimeError(f'Could not connect to PostgreSQL: {e}') from e
 
 engine = db_engine
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -111,7 +96,7 @@ class ComplaintRow(Base):
     __tablename__ = 'complaints_tbl'
     id: Mapped[int] = mapped_column('complaint_id', Integer, primary_key=True, autoincrement=True)
     citizen_id: Mapped[int] = mapped_column('user_id', Integer, index=True)
-    office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
+    office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     category_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     location_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     risk_level_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=2)
@@ -574,54 +559,6 @@ def seed_defaults():
         print(f'Seed check skipped: {e}')
 
 seed_defaults()
-
-def seed_complaints_if_empty():
-    try:
-        with SessionLocal() as db:
-            count = db.scalar(select(func.count(ComplaintRow.id)))
-            if count == 0:
-                import sqlite3
-                sqlite_candidates = [
-                    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'citizensense.db'),
-                    os.path.join(os.getcwd(), 'citizensense.db'),
-                    os.path.join(os.getcwd(), 'BACKEND', 'citizensense.db'),
-                ]
-                for sp in sqlite_candidates:
-                    if os.path.exists(sp) and os.path.getsize(sp) > 10000:
-                        sconn = sqlite3.connect(sp)
-                        scur = sconn.cursor()
-                        scur.execute("SELECT complaint_id, user_id, office_id, category_id, location_id, risk_level_id, status_id, status, priority, title, description, attachment, response_message, co_office_ids, sentiment, confidence FROM complaints_tbl")
-                        rows = scur.fetchall()
-                        sconn.close()
-                        if rows:
-                            print(f'Auto-seeding {len(rows)} complaints into empty complaints_tbl...')
-                            for r in rows:
-                                c = ComplaintRow(
-                                    id=r[0],
-                                    citizen_id=r[1],
-                                    office_id=r[2],
-                                    category_id=r[3],
-                                    location_id=r[4],
-                                    risk_level_id=r[5],
-                                    status_id=r[6],
-                                    status=r[7],
-                                    priority=r[8],
-                                    title=r[9],
-                                    description=r[10],
-                                    attachment_name=r[11],
-                                    response_message=r[12],
-                                    co_office_ids=r[13],
-                                    sentiment=r[14],
-                                    confidence=r[15]
-                                )
-                                db.add(c)
-                            db.commit()
-                            print('Successfully auto-seeded complaints into complaints_tbl!')
-                        break
-    except Exception as e:
-        print(f'Auto-seed complaints note: {e}')
-
-seed_complaints_if_empty()
 
 def _hash_otp(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
@@ -1579,7 +1516,7 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
     is_flagged = bool(nlp.get('flagged', False))
     needs_review = bool(nlp.get('needs_review', False)) and not is_flagged
     all_oids = [] if (is_flagged or needs_review) else nlp.get('assigned_offices', [office_id])
-    primary_oid = (all_oids[0] if all_oids else office_id)
+    primary_oid = None if (is_flagged or needs_review) else (all_oids[0] if all_oids else office_id)
     co_ids_str = ",".join(str(o) for o in all_oids if o != primary_oid)
     risk_map = {'low': 1, 'medium': 2, 'high': 3, 'critical': 4}
     r_id = risk_map.get(nlp.get('priority', 'medium'), 2)
@@ -1668,8 +1605,11 @@ def list_staff(user: User = Depends(current_user), db: Session = Depends(get_db)
     user_oid = str(user.office_id)
     rows = list(db.scalars(
         select(ComplaintRow).where(
-            (ComplaintRow.office_id == user.office_id) |
-            (ComplaintRow.co_office_ids.like(f'%{user_oid}%'))
+            ComplaintRow.flagged == False,
+            (
+                (ComplaintRow.office_id == user.office_id) |
+                (ComplaintRow.co_office_ids.like(f'%{user_oid}%'))
+            ),
         ).order_by(ComplaintRow.created_at.desc()).limit(300)
     ))
     return ok({'items': [complaint_json(c, db, mask_citizen=True) for c in rows]})
@@ -1909,8 +1849,8 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
             )
     db.commit()
     # ── Notify the citizen that their complaint status changed ──
-    if data.status in ('received', 'in_progress', 'resolved', 'closed'):
-        _notify_status_change(db, c, data.status, user)
+    if c.status in ('received', 'in_progress', 'resolved', 'closed'):
+        _notify_status_change(db, c, c.status, user)
     _log_activity(db, user, 'update_status', f'{user.name} ({user.role}) changed complaint #{c.id} from {old_status} to {data.status}.', 'complaint', c.id)
     return ok({'message': 'Status updated.'})
 
@@ -1939,7 +1879,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
         }
         cats = {}
         for c in rows:
-            name = office_names.get(c.office_id, f"Office {c.office_id}")
+            name = 'Unassigned / Flagged' if c.office_id is None else office_names.get(c.office_id, f"Office {c.office_id}")
             cats[name] = cats.get(name, 0) + 1
 
         now = datetime.now(timezone.utc)

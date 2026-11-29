@@ -26,16 +26,12 @@ def _get_engine():
     db_url = os.getenv('DATABASE_URL', '').strip()
     if db_url.startswith('postgres://'):
         db_url = db_url.replace('postgres://', 'postgresql://', 1)
-    if db_url:
-        try:
-            eng = create_engine(db_url, pool_pre_ping=True)
-            with eng.connect():
-                pass
-            return eng
-        except Exception as e:
-            print(f'[RETRAIN] PostgreSQL unavailable ({e}), falling back to local SQLite.')
-    sqlite_path = os.path.join(_BASE_DIR, 'citizensense.db')
-    return create_engine(f'sqlite:///{sqlite_path}', connect_args={'check_same_thread': False})
+    if not db_url:
+        raise RuntimeError('DATABASE_URL is missing. Set a PostgreSQL connection string in environment or .env.')
+    eng = create_engine(db_url, pool_pre_ping=True)
+    with eng.connect():
+        pass
+    return eng
 
 
 def load_corrections() -> List[Tuple[str, str, List[int]]]:

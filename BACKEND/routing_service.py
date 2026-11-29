@@ -73,6 +73,9 @@ def sync_complaint_offices(
             select(ComplaintOffice).where(ComplaintOffice.complaint_id == complaint_id)
         )
     }
+    for oid, row in existing.items():
+        if oid not in unique_ids:
+            db.delete(row)
     for oid in unique_ids:
         if oid not in existing:
             db.add(ComplaintOffice(

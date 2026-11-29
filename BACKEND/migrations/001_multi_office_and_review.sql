@@ -18,7 +18,7 @@ ALTER TABLE complaints_tbl
 
 -- 2. Junction table for multi-office routing
 CREATE TABLE IF NOT EXISTS complaint_offices_tbl (
-    id SERIAL PRIMARY KEY,
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     complaint_id INTEGER NOT NULL,
     office_id INTEGER NOT NULL,
     status VARCHAR(30) NOT NULL DEFAULT 'pending',
@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS ix_complaint_offices_office_id
 
 -- 3. Per-office responses table
 CREATE TABLE IF NOT EXISTS complaint_responses_tbl (
-    id SERIAL PRIMARY KEY,
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     complaint_id INTEGER NOT NULL,
     office_id INTEGER NOT NULL,
     staff_id INTEGER,
@@ -50,7 +50,7 @@ CREATE INDEX IF NOT EXISTS ix_complaint_responses_office_id
 
 -- 4. Supervised feedback-loop corrections table
 CREATE TABLE IF NOT EXISTS classification_corrections_tbl (
-    id SERIAL PRIMARY KEY,
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     complaint_id INTEGER NOT NULL,
     corrected_by_id INTEGER NOT NULL,
     old_category_id INTEGER,
