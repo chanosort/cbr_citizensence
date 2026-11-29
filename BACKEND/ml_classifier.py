@@ -521,13 +521,58 @@ def _has_negation_before(tokens: List[str], match_start_idx: int, window: int = 
     return any(t in _NEGATION_WORDS for t in tokens[start:match_start_idx])
 
 
+_STOPWORDS = {
+    'a', 'an', 'the', 'and', 'or', 'but', 'if', 'then', 'else', 'when', 'at', 'by', 'for',
+    'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after',
+    'above', 'below', 'to', 'from', 'up', 'down', 'in', 'out', 'on', 'off', 'over', 'under',
+    'again', 'further', 'once', 'here', 'there', 'where', 'why', 'how', 'all', 'any', 'both',
+    'each', 'few', 'more', 'most', 'other', 'some', 'such', 'only', 'own', 'same', 'so',
+    'than', 'too', 's', 't', 'can', 'will', 'just', 'should', 'now', 'i', 'me', 'my',
+    'myself', 'we', 'our', 'ours', 'ourselves', 'you', 'your', 'yours', 'yourself',
+    'yourselves', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'it',
+    'its', 'itself', 'they', 'them', 'their', 'theirs', 'themselves', 'what', 'which',
+    'who', 'whom', 'this', 'that', 'these', 'those', 'am', 'is', 'are', 'was', 'were',
+    'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing',
+    'would', 'could', 'ought', 'im', "i'm", 'ive', "i've", 'id', "i'd", 'ill', "i'll",
+    'dont', "don't", 'didnt', "didn't", 'cant', "can't", 'wont', "won't", 'because', 'of',
+    'as', 'until', 'while', 'also', 'really', 'like', 'get', 'got', 'getting', 'make',
+    'made', 'making', 'go', 'going', 'went', 'gone', 'come', 'came', 'coming', 'take',
+    'took', 'taken', 'taking', 'see', 'saw', 'seen', 'seeing', 'know', 'knew', 'known',
+    'knowing', 'think', 'thought', 'thinking', 'good', 'bad', 'new', 'old', 'first', 'last',
+    'long', 'great', 'little', 'big', 'high', 'small', 'large', 'next', 'early', 'young',
+    'important', 'right', 'left', 'back', 'even', 'still', 'way', 'well', 'much', 'many',
+    'lot', 'lots', 'thing', 'things', 'something', 'anything', 'nothing', 'everything',
+    'day', 'days', 'time', 'times', 'year', 'years', 'week', 'weeks', 'month', 'months',
+    'today', 'yesterday', 'tomorrow', 'morning', 'night', 'evening', 'afternoon', 'people',
+    'person', 'man', 'men', 'woman', 'women', 'child', 'children', 'home', 'house', 'school',
+    'work', 'working', 'job', 'office', 'sleep', 'sleeping', 'slept', 'tired', 'tire',
+    'tiring', 'problem', 'problems', 'issue', 'issues', 'concern', 'concerns',
+}
+_STOPWORDS -= _NEGATION_WORDS
+_STOPWORDS -= _SENTIMENT_NEGATORS
+_STOPWORDS -= _INTENSIFIERS
+
+
+def _ml_tokens(text: str) -> List[str]:
+    return [t for t in _tokenize(text) if t not in _STOPWORDS and len(t) > 1]
+
+
+_CIVIC_VOCAB: set = set()
+for _cname, (_, _, _kws) in NLP_CATEGORIES.items():
+    for _kw in _kws:
+        for _tok in _tokenize(_kw):
+            if len(_tok) > 2:
+                _CIVIC_VOCAB.add(_tok)
+
+
+
 class HybridComplaintClassifier:
     """
     TF-IDF + Multinomial Naive Bayes classifier trained on Cabadbaran 311 data
     plus multilingual seed samples, combined with rule-based word-boundary NLP.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, training_corpus=None) -> None:
         self.classes: List[str] = list(NLP_CATEGORIES.keys())
         self.class_log_prior: Dict[str, float] = {}
         self.feature_log_prob: Dict[str, Dict[str, float]] = {}
@@ -550,9 +595,17 @@ class HybridComplaintClassifier:
             pats = [(kw, re.compile(r'(?<!\w)' + re.escape(kw.lower()) + r'(?!\w)')) for kw in kws]
             self._priority_patterns.append((level, weight, pats))
 
-        self._train()
+        if training_corpus is None:
+            self._train()
+        else:
+            self._train(training_corpus)
 
-    def _gather_training_corpus(self) -> List[Tuple[str, str]]:
+    @staticmethod
+    def gather_training_corpus() -> List[Tuple[str, str]]:
+        return HybridComplaintClassifier._gather_training_corpus_impl()
+
+    @staticmethod
+    def _gather_training_corpus_impl() -> List[Tuple[str, str]]:
         corpus: List[Tuple[str, str]] = []
 
         # 1. Seed multilingual examples & full-sentence samples per category
@@ -673,8 +726,9 @@ class HybridComplaintClassifier:
                     print(f"[ML] Warning reading training CSV {csv_path}: {e}")
         return corpus
 
-    def _train(self) -> None:
-        corpus = self._gather_training_corpus()
+    def _train(self, corpus=None) -> None:
+        if corpus is None:
+            corpus = self.gather_training_corpus()
         self.trained_docs = len(corpus)
         if not corpus:
             return
@@ -684,7 +738,7 @@ class HybridComplaintClassifier:
         tokenized_docs: List[Tuple[List[str], str]] = []
 
         for text, label in corpus:
-            grams = _extract_ngrams(_tokenize(text))
+            grams = _extract_ngrams(_ml_tokens(text))
             if not grams:
                 continue
             tokenized_docs.append((grams, label))
@@ -724,7 +778,7 @@ class HybridComplaintClassifier:
             self.feature_log_prob[cls] = probs
 
     def _ml_predict_proba(self, text: str) -> Dict[str, float]:
-        grams = _extract_ngrams(_tokenize(text))
+        grams = _extract_ngrams(_ml_tokens(text))
         if not grams or not self.class_log_prior:
             uniform = 1.0 / len(self.classes)
             return {c: uniform for c in self.classes}
@@ -786,7 +840,11 @@ class HybridComplaintClassifier:
             combined_scores[cat_name] = (0.55 * ml_p) + (0.45 * nlp_norm)
 
         best_cat = max(combined_scores, key=lambda c: combined_scores[c])
-        if max_nlp == 0 and ml_probs.get(best_cat, 0.0) < 0.18:
+        has_civic_signal = bool(nlp_cat_scores) or (len(set(_ml_tokens(text)) & _CIVIC_VOCAB) > 0)
+        out_of_scope = not has_civic_signal
+        if out_of_scope:
+            best_cat = 'Other Concerns'
+        elif max_nlp == 0 and ml_probs.get(best_cat, 0.0) < 0.18:
             best_cat = 'Other Concerns'
 
         detected_cat_id, detected_office_id, _ = NLP_CATEGORIES[best_cat]
@@ -799,11 +857,12 @@ class HybridComplaintClassifier:
             final_cat_name = _CAT_ID_TO_NAME[category_id]
             detected_office_id = NLP_CATEGORIES[final_cat_name][1]
 
-        # 4. Multi-Office Dispatch Detection
-        for cat_name, prob in ml_probs.items():
-            if prob >= 0.22:
-                oid = NLP_CATEGORIES[cat_name][1]
-                office_scores[oid] = office_scores.get(oid, 0.0) + prob * 2.0
+        # 4. Multi-Office Dispatch Detection (only for genuine civic complaints)
+        if has_civic_signal:
+            for cat_name, prob in ml_probs.items():
+                if prob >= 0.30:
+                    oid = NLP_CATEGORIES[cat_name][1]
+                    office_scores[oid] = office_scores.get(oid, 0.0) + prob * 2.0
 
         sorted_office_ids = sorted(office_scores.keys(), key=lambda oid: office_scores[oid], reverse=True)
         if not sorted_office_ids:
@@ -812,10 +871,16 @@ class HybridComplaintClassifier:
         primary_office_id = detected_office_id
         all_office_ids = [primary_office_id]
         for oid in sorted_office_ids:
-            if oid not in all_office_ids and office_scores.get(oid, 0.0) >= 1.2:
+            if oid not in all_office_ids and office_scores.get(oid, 0.0) >= 2.0:
                 all_office_ids.append(oid)
         co_office_ids = [oid for oid in all_office_ids if oid != primary_office_id]
         office_names = [OFFICE_NAMES.get(oid, f"Office {oid}") for oid in all_office_ids]
+        if out_of_scope:
+            primary_office_id = 7
+            all_office_ids = []
+            co_office_ids = []
+            office_names = [OFFICE_NAMES.get(7, "City Mayor's Office")]
+            matched_keywords = []
 
         # 5. Priority Detection (with negation & intensifier boost)
         priority_score = 0
@@ -846,7 +911,7 @@ class HybridComplaintClassifier:
         elif len(tokens) >= 6 and best_cat != 'Other Concerns' and not is_joke and len(matched_keywords) >= 1:
             priority = 'medium'
 
-        if is_joke:
+        if is_joke or out_of_scope:
             priority = 'low'
 
         # 6. Sentiment Analysis (multi-word phrases + negation-aware + intensifier-weighted)
@@ -885,6 +950,8 @@ class HybridComplaintClassifier:
 
         if priority in ('high', 'critical'):
             sentiment = 'negative'
+        if out_of_scope:
+            sentiment = 'neutral'
 
         # 7. Calibrated Confidence Score
         ml_top_prob = ml_probs.get(best_cat, 0.3)
@@ -897,6 +964,8 @@ class HybridComplaintClassifier:
 
         if category_id and category_id == detected_cat_id:
             confidence = min(0.98, confidence + 0.12)
+        if out_of_scope:
+            confidence = 0.25
 
         category_only = len(text) < 10 and category_id is not None
 
@@ -914,6 +983,9 @@ class HybridComplaintClassifier:
             'keywords': matched_keywords[:6],
             'category_only': category_only,
             'ml_probability': round(ml_top_prob, 2),
+            'is_valid_complaint': (not out_of_scope),
+            'out_of_scope': out_of_scope,
+            'validation_message': ('This does not appear to be a city/community complaint. Please submit only public service concerns for Cabadbaran City.' if out_of_scope else ''),
             'is_joke': is_joke,
             'joke_reason': joke_reason,
             'joke_words': joke_words,
