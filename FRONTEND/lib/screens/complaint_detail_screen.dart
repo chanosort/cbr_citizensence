@@ -91,10 +91,18 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     } else {
       final d = _d!;
       final canUpdate = role == UserRole.admin ||
-          (role == UserRole.staff && user?.officeId == d.complaint.officeId);
+          (role == UserRole.staff &&
+              (user?.officeId == d.complaint.officeId ||
+                  d.complaint.coOfficeIds.contains(user?.officeId) ||
+                  d.assignedOffices.any((a) => a.officeId == user?.officeId)));
       body = LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 980;
-        final main = _Main(d: d, showCitizen: role != UserRole.citizen);
+        final main = _Main(
+          d: d,
+          showCitizen: role != UserRole.citizen,
+          role: role,
+          myOfficeId: user?.officeId,
+        );
         final side = Column(children: [
           ClassificationCard(
             title: 'ML classification',
@@ -106,10 +114,23 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
               priority: d.complaint.priority,
               confidence: d.confidence,
               officeId: d.complaint.officeId,
+              coOfficeIds: d.complaint.coOfficeIds,
               keywords: d.keywords,
             ),
           ),
-          if (canUpdate) ...[
+          if (canUpdate && !d.complaint.flagged) ...[
+            const SizedBox(height: 18),
+            _OfficeRespondCard(
+              d: d,
+              role: role,
+              myOfficeId: user?.officeId,
+              onDone: () => _load(quiet: true),
+            ),
+            const SizedBox(height: 18),
+            _ReclassifyCard(
+              d: d,
+              onDone: () => _load(quiet: true),
+            ),
             const SizedBox(height: 18),
             _UpdateCard(d: d, onDone: () => _load(quiet: true)),
           ],
@@ -167,13 +188,38 @@ class _Box extends StatelessWidget {
 }
 
 class _Main extends StatelessWidget {
-  const _Main({required this.d, required this.showCitizen});
+  const _Main({
+    required this.d,
+    required this.showCitizen,
+    required this.role,
+    this.myOfficeId,
+  });
   final ComplaintDetail d;
   final bool showCitizen;
+  final UserRole role;
+  final int? myOfficeId;
+
+  List<AssignedOffice> _effectiveOffices() {
+    if (d.assignedOffices.isNotEmpty) return d.assignedOffices;
+    final c = d.complaint;
+    if (c.flagged) return const [];
+    final ids = <int>[c.officeId, ...c.coOfficeIds.where((id) => id != c.officeId)];
+    return ids
+        .map((id) => AssignedOffice(officeId: id, status: c.status.apiName))
+        .toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = d.complaint;
+    final offices = _effectiveOffices();
+    final visibleOffices = role == UserRole.staff && myOfficeId != null
+        ? offices.where((o) => o.officeId == myOfficeId).toList()
+        : offices;
+    final otherOffices = role == UserRole.staff && myOfficeId != null
+        ? offices.where((o) => o.officeId != myOfficeId).toList()
+        : const <AssignedOffice>[];
+
     Widget kv(String k, String v) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -182,6 +228,10 @@ class _Main extends StatelessWidget {
           ]),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (c.flagged || c.needsReview) ...[
+        _ReviewNoticeBanner(c: c, role: role),
+        const SizedBox(height: 16),
+      ],
       _Box(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(spacing: 8, runSpacing: 6, children: [PriorityChip(c.priority), StatusChip(c.status)]),
@@ -189,8 +239,13 @@ class _Main extends StatelessWidget {
           Text(c.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
           const SizedBox(height: 16),
           kv('Category', categoryById(c.categoryId).name),
-          kv('Sent to', officeById(c.officeId).name),
-          kv('Location', d.locationName.isEmpty ? 'â€”' : d.locationName),
+          kv(
+            'Sent to',
+            c.flagged && offices.isEmpty
+                ? 'Unassigned / Pending review'
+                : offices.map((o) => officeById(o.officeId).name).join(', '),
+          ),
+          kv('Location', d.locationName.isEmpty ? '—' : d.locationName),
           kv('Submitted', fmtDate(c.createdAt)),
           if (showCitizen && c.citizenName.isNotEmpty) kv('Filed by', c.citizenName),
           const Divider(color: AppColors.line, height: 28),
@@ -204,30 +259,77 @@ class _Main extends StatelessWidget {
           ],
         ]),
       ),
-      const SizedBox(height: 18),
-      _Box(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Responses from the office', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 12),
-          if (d.responses.isEmpty)
-            const Text('No response yet. You will be notified when the office replies.',
-                style: TextStyle(color: AppColors.muted))
-          else
-            for (final r in d.responses.reversed)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(14)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(r.message, style: const TextStyle(height: 1.45)),
-                  const SizedBox(height: 6),
-                  Text('${r.staffName} Â· ${fmtDate(r.createdAt)}',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                ]),
+      if (!c.flagged && offices.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        _Box(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    role == UserRole.staff ? 'Your office assignment & responses' : 'Assigned offices & responses',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (offices.length > 1)
+                  Text(
+                    '${offices.where((o) => o.status == 'resolved').length}/${offices.length} resolved',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            for (final ao in visibleOffices) ...[
+              _OfficeResponseBlock(
+                office: ao,
+                responses: d.responses
+                    .where((r) => r.officeId == ao.officeId || (r.officeId == null && ao.officeId == c.officeId))
+                    .toList(),
               ),
-        ]),
-      ),
+              const SizedBox(height: 10),
+            ],
+            if (otherOffices.isNotEmpty) ...[
+              const Divider(color: AppColors.line, height: 20),
+              const Text('Other assigned offices',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final other in otherOffices)
+                    _OfficeStatusPill(officeId: other.officeId, status: other.status),
+                ],
+              ),
+            ],
+          ]),
+        ),
+      ] else if (!c.flagged) ...[
+        const SizedBox(height: 18),
+        _Box(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Responses from the office', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            if (d.responses.isEmpty)
+              const Text('No response yet. You will be notified when the office replies.',
+                  style: TextStyle(color: AppColors.muted))
+            else
+              for (final r in d.responses.reversed)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(14)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(r.message, style: const TextStyle(height: 1.45)),
+                    const SizedBox(height: 6),
+                    Text('${r.staffName} · ${fmtDate(r.createdAt)}',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                  ]),
+                ),
+          ]),
+        ),
+      ],
       const SizedBox(height: 18),
       _Box(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -237,6 +339,169 @@ class _Main extends StatelessWidget {
         ]),
       ),
     ]);
+  }
+}
+
+class _ReviewNoticeBanner extends StatelessWidget {
+  const _ReviewNoticeBanner({required this.c, required this.role});
+  final Complaint c;
+  final UserRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAdmin = role == UserRole.admin;
+    final Color accent = c.flagged ? const Color(0xFFD32F2F) : const Color(0xFFEF6C00);
+    final IconData icon = c.flagged ? Icons.flag_outlined : Icons.hourglass_top_rounded;
+
+    final String title;
+    final String body;
+    if (role == UserRole.citizen) {
+      // Citizens must NEVER see flag_reason or internal classifier details.
+      title = c.flagged ? 'Under review' : 'Pending verification';
+      body = 'Your complaint is currently being reviewed by our team. We will notify you once it is processed.';
+    } else if (isAdmin) {
+      title = c.flagged ? 'Flagged complaint' : 'Needs admin review';
+      body = (c.flagReason != null && c.flagReason!.trim().isNotEmpty)
+          ? 'Reason: ${c.flagReason!.trim()}'
+          : 'This complaint requires administrator review before routing.';
+    } else {
+      title = 'Pending review';
+      body = 'This complaint has been queued for administrator review.';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: accent, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: accent)),
+            const SizedBox(height: 4),
+            Text(body, style: const TextStyle(fontSize: 13, height: 1.4)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _OfficeStatusPill extends StatelessWidget {
+  const _OfficeStatusPill({required this.officeId, required this.status});
+  final int officeId;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = status == 'resolved';
+    final inProgress = status == 'in_progress';
+    final Color c = resolved
+        ? AppColors.forest
+        : inProgress
+            ? const Color(0xFFEF7D1A)
+            : AppColors.seal;
+    final String label = resolved
+        ? 'Resolved'
+        : inProgress
+            ? 'In Progress'
+            : 'Pending';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.withValues(alpha: 0.35)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(
+          resolved ? Icons.check_circle_rounded : Icons.schedule_rounded,
+          size: 14,
+          color: c,
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '${officeById(officeId).shortName}: $label',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c),
+        ),
+      ]),
+    );
+  }
+}
+
+class _OfficeResponseBlock extends StatelessWidget {
+  const _OfficeResponseBlock({required this.office, required this.responses});
+  final AssignedOffice office;
+  final List<ResponseEntry> responses;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = office.status == 'resolved';
+    final inProgress = office.status == 'in_progress';
+    final Color badgeColor = resolved
+        ? AppColors.forest
+        : inProgress
+            ? const Color(0xFFEF7D1A)
+            : AppColors.seal;
+    final String statusLabel = resolved
+        ? 'Resolved'
+        : inProgress
+            ? 'In Progress'
+            : 'Pending';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+              officeById(office.officeId).name,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
+            ),
+            child: Text(
+              statusLabel,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: badgeColor),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        if (responses.isEmpty)
+          const Text(
+            'No response from this office yet.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13),
+          )
+        else
+          for (var i = 0; i < responses.length; i++) ...[
+            if (i > 0) const Divider(color: AppColors.line, height: 18),
+            Text(responses[i].message, style: const TextStyle(height: 1.45)),
+            const SizedBox(height: 4),
+            Text(
+              '${responses[i].staffName} · ${fmtDate(responses[i].createdAt)}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+          ],
+      ]),
+    );
   }
 }
 
@@ -444,6 +709,399 @@ class _FeedbackCardState extends State<_FeedbackCard> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Step 3: POST /api/complaints/{id}/respond.
+/// Allows an assigned office (or admin) to submit a per-office response.
+class _OfficeRespondCard extends StatefulWidget {
+  const _OfficeRespondCard({
+    required this.d,
+    required this.role,
+    required this.myOfficeId,
+    required this.onDone,
+  });
+  final ComplaintDetail d;
+  final UserRole role;
+  final int? myOfficeId;
+  final VoidCallback onDone;
+
+  @override
+  State<_OfficeRespondCard> createState() => _OfficeRespondCardState();
+}
+
+class _OfficeRespondCardState extends State<_OfficeRespondCard> {
+  final _form = GlobalKey<FormState>();
+  final _msg = TextEditingController();
+  bool _resolved = true;
+  bool _saving = false;
+  String? _error;
+  int? _selectedOfficeId;
+
+  List<AssignedOffice> get _offices {
+    if (widget.d.assignedOffices.isNotEmpty) return widget.d.assignedOffices;
+    final c = widget.d.complaint;
+    final ids = <int>[c.officeId, ...c.coOfficeIds.where((id) => id != c.officeId)];
+    return ids.map((id) => AssignedOffice(officeId: id, status: c.status.apiName)).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedOfficeId = widget.role == UserRole.staff
+        ? widget.myOfficeId
+        : widget.d.complaint.officeId;
+  }
+
+  @override
+  void dispose() {
+    _msg.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    final api = context.read<ApiService>();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final res = await api.respondAsOffice(
+        complaintId: widget.d.complaint.id,
+        message: _msg.text.trim(),
+        resolved: _resolved,
+        officeId: widget.role == UserRole.admin ? _selectedOfficeId : null,
+      );
+      if (!mounted) return;
+      _msg.clear();
+      setState(() => _saving = false);
+      widget.onDone();
+      final allResolved = (res['all_offices_resolved'] as bool?) ?? false;
+      final resolvedCount = (res['resolved_count'] as num?)?.toInt() ?? 1;
+      final totalOffices = (res['total_offices'] as num?)?.toInt() ?? 1;
+      if (mounted) {
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 56),
+            title: const Text('Office Response Saved', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            content: Text(
+              allResolved
+                  ? 'All assigned offices have responded ($resolvedCount/$totalOffices). The complaint is now Resolved.'
+                  : 'Your office response has been recorded ($resolvedCount/$totalOffices offices resolved). The complaint stays In Progress until all assigned offices respond.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(height: 1.5),
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text('OK')),
+              ),
+            ],
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.displayMessage;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Failed to submit office response. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offices = _offices;
+    final targetId = _selectedOfficeId ?? widget.d.complaint.officeId;
+    final isClosed = widget.d.complaint.status == ComplaintStatus.closed;
+
+    return _Box(
+      child: Form(
+        key: _form,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+            widget.role == UserRole.staff
+                ? 'Respond for ${officeById(targetId).shortName}'
+                : 'Submit office response',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 12),
+          if (isClosed)
+            const Text('This complaint is closed.', style: TextStyle(color: AppColors.muted))
+          else ...[
+            if (widget.role == UserRole.admin && offices.length > 1) ...[
+              DropdownButtonFormField<int>(
+                initialValue: offices.any((o) => o.officeId == targetId) ? targetId : offices.first.officeId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Responding office'),
+                items: offices
+                    .map((o) => DropdownMenuItem(
+                          value: o.officeId,
+                          child: Text(officeById(o.officeId).name, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedOfficeId = v),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextFormField(
+              controller: _msg,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 2000,
+              autofillHints: const [],
+              decoration: const InputDecoration(
+                labelText: 'Office response *',
+                hintText: 'Describe the action taken by your office...',
+                alignLabelWithHint: true,
+              ),
+              validator: (v) {
+                final t = (v ?? '').trim();
+                if (t.length < 2) return 'Please enter at least 2 characters.';
+                if (t.length > 2000) return 'Keep the response under 2000 characters.';
+                return null;
+              },
+            ),
+            CheckboxListTile(
+              value: _resolved,
+              onChanged: (v) => setState(() => _resolved = v ?? true),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text("Mark my office's part as resolved", style: TextStyle(fontSize: 13.5)),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              MessageBanner(message: _error!),
+            ],
+            const SizedBox(height: 8),
+            ElevatedButton(
+              onPressed: _saving ? null : _submit,
+              child: _saving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    )
+                  : const Text('Submit office response'),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Step 3: PATCH /api/complaints/{id}/reclassify.
+/// Allows admin or assigned staff to correct category and main/co-assigned offices.
+class _ReclassifyCard extends StatefulWidget {
+  const _ReclassifyCard({required this.d, required this.onDone});
+  final ComplaintDetail d;
+  final VoidCallback onDone;
+
+  @override
+  State<_ReclassifyCard> createState() => _ReclassifyCardState();
+}
+
+class _ReclassifyCardState extends State<_ReclassifyCard> {
+  late int _categoryId;
+  late int _officeId;
+  late Set<int> _coOfficeIds;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromDetail();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReclassifyCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.d.complaint.categoryId != widget.d.complaint.categoryId ||
+        oldWidget.d.complaint.officeId != widget.d.complaint.officeId) {
+      _syncFromDetail();
+    }
+  }
+
+  void _syncFromDetail() {
+    final c = widget.d.complaint;
+    _categoryId = c.categoryId;
+    _officeId = c.officeId;
+    _coOfficeIds = widget.d.assignedOffices.isNotEmpty
+        ? widget.d.assignedOffices.map((a) => a.officeId).where((id) => id != _officeId).toSet()
+        : c.coOfficeIds.where((id) => id != _officeId).toSet();
+  }
+
+  Future<void> _save() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Save reclassification?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        content: Text(
+          'Category: ${categoryById(_categoryId).name}\n'
+          'Primary office: ${officeById(_officeId).name}'
+          '${_coOfficeIds.isEmpty ? '' : '\nCo-offices: ${_coOfficeIds.map((id) => officeById(id).shortName).join(', ')}'}\n\n'
+          'This correction will also be saved for AI retraining.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Confirm')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final api = context.read<ApiService>();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await api.reclassifyComplaint(
+        id: widget.d.complaint.id,
+        categoryId: _categoryId,
+        officeId: _officeId,
+        coOfficeIds: _coOfficeIds.toList(),
+      );
+      if (!mounted) return;
+      setState(() => _saving = false);
+      widget.onDone();
+      if (mounted) {
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 56),
+            title: const Text('Reclassification Saved', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            content: const Text(
+              'Category and office routing have been updated, and the correction was recorded.',
+              textAlign: TextAlign.center,
+              style: TextStyle(height: 1.5),
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text('OK')),
+              ),
+            ],
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.displayMessage;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Failed to save reclassification. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Box(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Reclassify / Reassign Offices', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        const Text(
+          'Correct the category or assigned offices if the AI routing needs adjustment.',
+          style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          initialValue: _categoryId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Category'),
+          items: kCategories
+              .map((cat) => DropdownMenuItem(value: cat.id, child: Text(cat.name, overflow: TextOverflow.ellipsis)))
+              .toList(),
+          onChanged: (v) {
+            if (v == null) return;
+            setState(() {
+              _categoryId = v;
+              _officeId = categoryById(v).officeId;
+              _coOfficeIds.remove(_officeId);
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          initialValue: _officeId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Primary office'),
+          items: kOffices
+              .map((o) => DropdownMenuItem(value: o.id, child: Text(o.name, overflow: TextOverflow.ellipsis)))
+              .toList(),
+          onChanged: (v) {
+            if (v == null) return;
+            setState(() {
+              _officeId = v;
+              _coOfficeIds.remove(_officeId);
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        const Text('Co-assigned offices', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.muted)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final o in kOffices)
+              if (o.id != _officeId)
+                FilterChip(
+                  label: Text(o.shortName, style: const TextStyle(fontSize: 12)),
+                  selected: _coOfficeIds.contains(o.id),
+                  onSelected: (sel) {
+                    setState(() {
+                      if (sel) {
+                        _coOfficeIds.add(o.id);
+                      } else {
+                        _coOfficeIds.remove(o.id);
+                      }
+                    });
+                  },
+                ),
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          MessageBanner(message: _error!),
+        ],
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _saving ? null : _save,
+          icon: _saving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.edit_note_rounded, size: 18),
+          label: const Text('Save reclassification'),
+        ),
+      ]),
     );
   }
 }

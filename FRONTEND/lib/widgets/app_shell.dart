@@ -38,6 +38,7 @@ List<NavItem> navFor(UserRole role) {
         NavItem('Dashboard', Icons.space_dashboard_outlined, role.home),
         NavItem(role.listLabel, Icons.list_alt_rounded, role.listRoute),
         const NavItem('Reports', Icons.bar_chart_rounded, '/reports-analytics'),
+        const NavItem('Flagged / Review', Icons.flag_rounded, '/admin/flagged'),
         const NavItem('Users & Offices', Icons.groups_2_outlined, '/admin/users'),
         const NavItem('Settings', Icons.settings_outlined, '/settings'),
       ];

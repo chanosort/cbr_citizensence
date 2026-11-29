@@ -113,6 +113,12 @@ class StatusChip extends StatelessWidget {
       case ComplaintStatus.closed:
         c = AppColors.forest;
         filled = true;
+      case ComplaintStatus.flagged:
+        c = const Color(0xFFD32F2F);
+        filled = true;
+      case ComplaintStatus.needsReview:
+        c = const Color(0xFFEF6C00);
+        filled = false;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

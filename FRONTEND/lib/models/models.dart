@@ -79,7 +79,7 @@ Priority priorityFrom(String? s) => Priority.values.firstWhere(
     (p) => p.name == (s ?? '').toLowerCase(),
     orElse: () => Priority.low);
 
-enum ComplaintStatus { submitted, received, inProgress, resolved, closed }
+enum ComplaintStatus { submitted, received, inProgress, resolved, closed, flagged, needsReview }
 
 extension ComplaintStatusX on ComplaintStatus {
   String get label => switch (this) {
@@ -88,8 +88,14 @@ extension ComplaintStatusX on ComplaintStatus {
         ComplaintStatus.inProgress => 'In Progress',
         ComplaintStatus.resolved => 'Resolved',
         ComplaintStatus.closed => 'Closed',
+        ComplaintStatus.flagged => 'Flagged',
+        ComplaintStatus.needsReview => 'Needs Review',
       };
-  String get apiName => this == ComplaintStatus.inProgress ? 'in_progress' : name;
+  String get apiName => switch (this) {
+        ComplaintStatus.inProgress => 'in_progress',
+        ComplaintStatus.needsReview => 'needs_review',
+        _ => name,
+      };
   bool get isOpen => this != ComplaintStatus.resolved && this != ComplaintStatus.closed;
 }
 
@@ -104,6 +110,8 @@ List<ComplaintStatus> allowedNext(ComplaintStatus s) => switch (s) {
       ComplaintStatus.inProgress => const [ComplaintStatus.resolved, ComplaintStatus.closed],
       ComplaintStatus.resolved => const [ComplaintStatus.closed, ComplaintStatus.inProgress],
       ComplaintStatus.closed => const <ComplaintStatus>[],
+      ComplaintStatus.flagged => const [ComplaintStatus.closed, ComplaintStatus.submitted],
+      ComplaintStatus.needsReview => const [ComplaintStatus.received, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
     };
 
 /// Result of the NLP/ML component: category, sentiment, priority.
@@ -176,6 +184,9 @@ class Complaint {
   final int? rating;
   final String? feedbackComment;
   final DateTime? feedbackAt;
+  final bool flagged;
+  final String? flagReason;
+  final bool needsReview;
 
   bool get hasAttachment => attachmentName != null && attachmentName!.trim().isNotEmpty;
 
@@ -208,6 +219,9 @@ class Complaint {
     this.rating,
     this.feedbackComment,
     this.feedbackAt,
+    this.flagged = false,
+    this.flagReason,
+    this.needsReview = false,
   });
 
   Complaint copyWith({
@@ -236,6 +250,9 @@ class Complaint {
         rating: rating ?? this.rating,
         feedbackComment: feedbackComment ?? this.feedbackComment,
         feedbackAt: feedbackAt,
+        flagged: flagged,
+        flagReason: flagReason,
+        needsReview: needsReview,
       );
 
   factory Complaint.fromJson(Map<String, dynamic> j) => Complaint(
@@ -259,6 +276,9 @@ class Complaint {
         rating: (j['rating'] as num?)?.toInt(),
         feedbackComment: j['feedback_comment'] as String?,
         feedbackAt: j['feedback_at'] != null ? _dt(j['feedback_at']) : null,
+        flagged: (j['flagged'] as bool?) ?? false,
+        flagReason: j['flag_reason'] as String?,
+        needsReview: (j['needs_review'] as bool?) ?? false,
       );
 }
 
@@ -266,12 +286,76 @@ class ResponseEntry {
   final String message;
   final String staffName;
   final DateTime createdAt;
-  const ResponseEntry(this.message, this.staffName, this.createdAt);
+  final int? officeId;
+  const ResponseEntry(this.message, this.staffName, this.createdAt, {this.officeId});
 
   factory ResponseEntry.fromJson(Map<String, dynamic> j) => ResponseEntry(
         (j['message'] as String?) ?? '',
         (j['staff_name'] as String?) ?? 'Office staff',
         _dt(j['created_at']),
+        officeId: (j['office_id'] as num?)?.toInt(),
+      );
+}
+
+/// Per-office assignment record from complaint_offices_tbl.
+class AssignedOffice {
+  final int officeId;
+  final String status; // pending | in_progress | resolved
+  final DateTime? updatedAt;
+  const AssignedOffice({required this.officeId, required this.status, this.updatedAt});
+
+  factory AssignedOffice.fromJson(Map<String, dynamic> j) => AssignedOffice(
+        officeId: (j['office_id'] as num).toInt(),
+        status: (j['status'] as String?) ?? 'pending',
+        updatedAt: j['updated_at'] != null ? DateTime.tryParse(j['updated_at'] as String)?.toLocal() : null,
+      );
+}
+
+/// A flagged or needs_review complaint as returned by GET /api/admin/flagged-complaints.
+class FlaggedComplaint {
+  final int id;
+  final String title;
+  final String description;
+  final String? flagReason;
+  final bool flagged;
+  final bool needsReview;
+  final String status;
+  final DateTime createdAt;
+  final String citizenName;
+  final int categoryId;
+  final int officeId;
+  final List<AssignedOffice> assignedOffices;
+
+  const FlaggedComplaint({
+    required this.id,
+    required this.title,
+    required this.description,
+    this.flagReason,
+    this.flagged = false,
+    this.needsReview = false,
+    required this.status,
+    required this.createdAt,
+    this.citizenName = '',
+    this.categoryId = 0,
+    this.officeId = 0,
+    this.assignedOffices = const [],
+  });
+
+  factory FlaggedComplaint.fromJson(Map<String, dynamic> j) => FlaggedComplaint(
+        id: (j['id'] as num).toInt(),
+        title: (j['title'] as String?) ?? '',
+        description: (j['description'] as String?) ?? '',
+        flagReason: j['flag_reason'] as String?,
+        flagged: (j['flagged'] as bool?) ?? false,
+        needsReview: (j['needs_review'] as bool?) ?? false,
+        status: (j['status'] as String?) ?? 'submitted',
+        createdAt: _dt(j['created_at']),
+        citizenName: (j['citizen_name'] as String?) ?? '',
+        categoryId: (j['category_id'] as num?)?.toInt() ?? 0,
+        officeId: (j['office_id'] as num?)?.toInt() ?? 0,
+        assignedOffices: ((j['assigned_offices'] as List?) ?? const [])
+            .map((e) => AssignedOffice.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
       );
 }
 
@@ -359,6 +443,7 @@ class ComplaintDetail {
   final List<ResponseEntry> responses;
   final List<HistoryEntry> history;
   final List<ComplaintMessage> messages;
+  final List<AssignedOffice> assignedOffices;
 
   const ComplaintDetail({
     required this.complaint,
@@ -368,6 +453,7 @@ class ComplaintDetail {
     required this.responses,
     required this.history,
     this.messages = const [],
+    this.assignedOffices = const [],
   });
 
   factory ComplaintDetail.fromJson(Map<String, dynamic> j) => ComplaintDetail(
@@ -383,6 +469,9 @@ class ComplaintDetail {
             .toList(),
         messages: ((j['messages'] as List?) ?? const [])
             .map((e) => ComplaintMessage.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+        assignedOffices: ((j['assigned_offices'] as List?) ?? const [])
+            .map((e) => AssignedOffice.fromJson((e as Map).cast<String, dynamic>()))
             .toList(),
       );
 }

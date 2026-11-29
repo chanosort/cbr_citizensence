@@ -147,6 +147,18 @@ abstract class ApiService {
   String getAvatarUrl(String? avatarUrl);
   String getAttachmentUrl(int complaintId);
   Map<String, String> get authHeaders;
+
+  /// Step 3: POST /api/complaints/{id}/respond (multi-office response)
+  Future<Map<String, dynamic>> respondAsOffice({required int complaintId, required String message, bool resolved = true, int? officeId});
+
+  /// Step 3: GET /api/admin/flagged-complaints
+  Future<List<FlaggedComplaint>> listFlaggedComplaints();
+
+  /// Step 3: POST /api/admin/flagged-complaints/{id}/review
+  Future<Map<String, dynamic>> reviewFlaggedComplaint({required int id, required String action, int? categoryId, List<int>? officeIds, String? note});
+
+  /// Step 3: PATCH /api/complaints/{id}/reclassify
+  Future<Map<String, dynamic>> reclassifyComplaint({required int id, required int categoryId, required int officeId, List<int>? coOfficeIds});
 }
 
 // ---------------------------------------------------------------------------
@@ -631,6 +643,35 @@ class HttpApiService implements ApiService {
     if (avatarUrl.startsWith('http')) return avatarUrl;
     return '$baseUrl$avatarUrl';
   }
+
+  @override
+  Future<Map<String, dynamic>> respondAsOffice({required int complaintId, required String message, bool resolved = true, int? officeId}) async =>
+      await _post('/api/complaints/$complaintId/respond', {
+        'message': message,
+        'resolved': resolved,
+        if (officeId != null) 'office_id': officeId,
+      });
+
+  @override
+  Future<List<FlaggedComplaint>> listFlaggedComplaints() async =>
+      _items(await _get('/api/admin/flagged-complaints')).map(FlaggedComplaint.fromJson).toList();
+
+  @override
+  Future<Map<String, dynamic>> reviewFlaggedComplaint({required int id, required String action, int? categoryId, List<int>? officeIds, String? note}) async =>
+      await _post('/api/admin/flagged-complaints/$id/review', {
+        'action': action,
+        if (categoryId != null) 'category_id': categoryId,
+        if (officeIds != null) 'office_ids': officeIds,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      });
+
+  @override
+  Future<Map<String, dynamic>> reclassifyComplaint({required int id, required int categoryId, required int officeId, List<int>? coOfficeIds}) async =>
+      await _patch('/api/complaints/$id/reclassify', {
+        'category_id': categoryId,
+        'office_id': officeId,
+        if (coOfficeIds != null) 'co_office_ids': coOfficeIds,
+      });
 }
 
 // ---------------------------------------------------------------------------
@@ -1411,5 +1452,29 @@ class MockApiService implements ApiService {
         citizenEmail: ana ? 'ana@gmail.com' : 'citizen@gmail.com',
       );
     });
+  }
+
+  @override
+  Future<Map<String, dynamic>> respondAsOffice({required int complaintId, required String message, bool resolved = true, int? officeId}) async {
+    await _lag();
+    return {'complaint_id': complaintId, 'office_id': officeId ?? 1, 'complaint_status': 'in_progress', 'all_offices_resolved': resolved, 'resolved_count': 1, 'total_offices': 1};
+  }
+
+  @override
+  Future<List<FlaggedComplaint>> listFlaggedComplaints() async {
+    await _lag();
+    return const [];
+  }
+
+  @override
+  Future<Map<String, dynamic>> reviewFlaggedComplaint({required int id, required String action, int? categoryId, List<int>? officeIds, String? note}) async {
+    await _lag();
+    return {'complaint_id': id, 'flagged': action == 'approve', 'needs_review': false, 'status': action == 'approve' ? 'closed' : 'submitted', 'assigned_offices': officeIds ?? []};
+  }
+
+  @override
+  Future<Map<String, dynamic>> reclassifyComplaint({required int id, required int categoryId, required int officeId, List<int>? coOfficeIds}) async {
+    await _lag();
+    return {'complaint_id': id, 'category_id': categoryId, 'office_id': officeId, 'assigned_offices': [officeId, ...(coOfficeIds ?? [])], 'needs_review': false};
   }
 }
