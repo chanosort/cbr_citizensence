@@ -220,7 +220,8 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
             onChanged: (v) => setState(() => _byPriority = v ?? false),
           ),
         ),
-        Text('$count complaint${count == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.muted)),
+        if (_role != UserRole.citizen)
+          Text('$count complaint${count == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.muted)),
         if (_hasFilters) TextButton(onPressed: _clear, child: const Text('Clear filters')),
       ]),
     ]);

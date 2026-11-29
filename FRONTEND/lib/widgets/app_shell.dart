@@ -203,7 +203,6 @@ class _Sidebar extends StatelessWidget {
                         style: const TextStyle(color: Colors.white70, fontSize: 11)),
                   ]),
                 ),
-                const _Bell(light: true),
               ]),
             ),
           ),
@@ -328,141 +327,71 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           ],
-          if (showMenu) ...[
-            const Spacer(),
-            const _Bell(),
-          ],
         ]),
       );
     });
   }
 }
 
-class _Bell extends StatefulWidget {
-  const _Bell({this.light = false});
-  final bool light;
-
-  @override
-  State<_Bell> createState() => _BellState();
-}
-
-class _BellState extends State<_Bell> {
-  List<AppNotice> _items = const [];
-  bool _seen = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-    // Auto-refresh notifications every 30 seconds
-    _startPolling();
-  }
-
-  void _startPolling() {
-    Future.doWhile(() async {
-      await Future.delayed(const Duration(seconds: 30));
-      if (!mounted) return false;
-      await _load();
-      return mounted;
-    });
-  }
-
-  Future<void> _load() async {
-    final api = context.read<ApiService>();
-    try {
-      final r = await api.notifications();
-      if (mounted) {
-        setState(() {
-          _items = r;
-          if (r.any((n) => !n.isRead)) _seen = false;
-        });
-      }
-    } catch (_) {}
-  }
-
-  void _open() {
-    setState(() => _seen = true);
-    // Mark all as read on the server
-    final api = context.read<ApiService>();
+/// Opens the Notifications dialog and marks unread notifications as read.
+Future<void> showNotificationsDialog(BuildContext context) async {
+  final api = context.read<ApiService>();
+  List<AppNotice> items = const [];
+  try {
+    items = await api.notifications();
     api.markNotificationsRead().catchError((_) {});
+  } catch (_) {}
+  if (!context.mounted) return;
 
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(Icons.notifications_active_rounded, color: AppColors.navy, size: 22),
-            SizedBox(width: 8),
-            Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
-          ],
-        ),
-        content: SizedBox(
-          width: 420,
-          child: _items.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle_outline, color: AppColors.muted, size: 20),
-                      SizedBox(width: 8),
-                      Text('No new notifications.', style: TextStyle(color: AppColors.muted)),
-                    ],
-                  ),
-                )
-              : ListView(
-                  shrinkWrap: true,
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Row(
+        children: [
+          Icon(Icons.notifications_active_rounded, color: AppColors.navy, size: 22),
+          SizedBox(width: 8),
+          Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
+        ],
+      ),
+      content: SizedBox(
+        width: 420,
+        child: items.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Row(
                   children: [
-                    for (final n in _items)
-                      _NoticeRow(notice: n, onTap: n.complaintId == null
+                    Icon(Icons.check_circle_outline, color: AppColors.muted, size: 20),
+                    SizedBox(width: 8),
+                    Text('No new notifications.', style: TextStyle(color: AppColors.muted)),
+                  ],
+                ),
+              )
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final n in items)
+                    _NoticeRow(
+                      notice: n,
+                      onTap: n.complaintId == null
                           ? null
                           : () {
                               Navigator.of(ctx).pop();
                               context.go('/complaints/${n.complaintId}');
-                            }),
-                  ],
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              // Reload after closing so badge resets
-              _load();
-            },
-            child: const Text('Close'),
-          ),
-        ],
+                            },
+                    ),
+                ],
+              ),
       ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final count = _seen ? 0 : _items.where((n) => !n.isRead).length;
-    return Stack(clipBehavior: Clip.none, children: [
-      IconButton(
-        tooltip: 'Notifications',
-        icon: Icon(
-          Icons.notifications_none_rounded,
-          color: widget.light ? Colors.white : null,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close'),
         ),
-        onPressed: _open,
-      ),
-      if (count > 0)
-        Positioned(
-          right: 4,
-          top: 4,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-            decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(10)),
-            child: Text(count > 9 ? '9+' : '$count',
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.ink)),
-          ),
-        ),
-    ]);
-  }
+      ],
+    ),
+  );
 }
 
 class _NoticeRow extends StatelessWidget {

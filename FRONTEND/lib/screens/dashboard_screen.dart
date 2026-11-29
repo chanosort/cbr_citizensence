@@ -67,30 +67,34 @@ class _Content extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCitizen = user.role == UserRole.citizen;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 900;
-      final recent = _RecentCard(complaints: data.recent, isCitizen: user.role == UserRole.citizen, listRoute: user.role.listRoute);
+      final recent = _RecentCard(complaints: data.recent, isCitizen: isCitizen, listRoute: user.role.listRoute);
       final cats = _CategoryCard(shares: data.categories);
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           _Greeting(user: user),
           const SizedBox(height: 16),
-          _StatsPanel(d: data),
-          const SizedBox(height: 18),
-          _TrendCard(d: data),
-          const SizedBox(height: 18),
-          if (wide)
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 6, child: recent),
-              const SizedBox(width: 18),
-              Expanded(flex: 4, child: cats),
-            ])
-          else ...[
-            recent,
+          if (!isCitizen) ...[
+            _StatsPanel(d: data),
             const SizedBox(height: 18),
-            cats,
-          ],
+            _TrendCard(d: data),
+            const SizedBox(height: 18),
+            if (wide)
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 6, child: recent),
+                const SizedBox(width: 18),
+                Expanded(flex: 4, child: cats),
+              ])
+            else ...[
+              recent,
+              const SizedBox(height: 18),
+              cats,
+            ],
+          ] else
+            recent,
         ],
       );
     });

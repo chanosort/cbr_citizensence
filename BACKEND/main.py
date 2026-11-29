@@ -1917,6 +1917,22 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
 
         mask_citizen = (user.role == 'staff')
         users_cache = {} if mask_citizen else {u.id: u for u in db.scalars(select(User)).all()}
+        if user.role == 'citizen':
+            # Citizen privacy: do not return complaint counts or status/category statistics
+            return ok({
+                'pending': 0,
+                'in_progress': 0,
+                'solved': 0,
+                'pending_delta': 0,
+                'in_progress_delta': 0,
+                'solved_delta': 0,
+                'service_level': 0.0,
+                'service_target': 0,
+                'feedback_rating': 0.0,
+                'chart': {'labels': [], 'pending': [], 'in_progress': []},
+                'recent': [complaint_json(c, db, users_cache=users_cache, mask_citizen=False) for c in rows[:5]],
+                'categories': [],
+            })
         return ok({
             'pending': pending,
             'in_progress': progress,
