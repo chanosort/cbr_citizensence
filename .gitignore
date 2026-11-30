@@ -9,8 +9,13 @@ __pycache__/
 *.pyc
 .venv/
 
-# Flutter build outputs - NEVER commit build artifacts
-FRONTEND/build/
+# Flutter build outputs - keep web output for Render static deployment and APK for distribution
+FRONTEND/build/app/intermediates/
+FRONTEND/build/app/tmp/
+FRONTEND/build/app/generated/
+FRONTEND/build/app/outputs/flutter-apk/app-debug.apk
+FRONTEND/build/app/outputs/flutter-apk/app-profile.apk
+FRONTEND/build/web/.last_build_id
 FRONTEND/.dart_tool/
 
 # Android build artifacts
