@@ -11,6 +11,7 @@ import '../providers/dashboard_provider.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/charts.dart';
 import '../widgets/chips.dart';
+import '../widgets/onboarding_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -24,7 +25,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<DashboardProvider>().load();
+      if (!mounted) return;
+      context.read<DashboardProvider>().load();
+      final user = context.read<AuthProvider>().user;
+      if (user?.role == UserRole.citizen) {
+        showCitizenOnboardingIfNeeded(context);
+      }
     });
   }
 

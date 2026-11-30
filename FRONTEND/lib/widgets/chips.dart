@@ -43,19 +43,23 @@ class PriorityChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = priority.adaptiveColor(context.isDark);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: context.isDark ? 0.16 : 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.withValues(alpha: 0.5)),
+    return Tooltip(
+      message: '${priority.label} priority: ${priority.blurb}',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: context.isDark ? 0.16 : 0.12),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: c.withValues(alpha: 0.5)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+          const SizedBox(width: 6),
+          Text(priority.label,
+              style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12)),
+        ]),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(priority.label,
-            style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12)),
-      ]),
     );
   }
 }
@@ -105,6 +109,17 @@ class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {super.key});
   final ComplaintStatus status;
 
+  String get _tooltip => switch (status) {
+        ComplaintStatus.submitted => 'Submitted: Your complaint has been filed and is awaiting office receipt.',
+        ComplaintStatus.received => 'Received: The assigned city office has received your complaint.',
+        ComplaintStatus.reviewed => 'Reviewed: Staff has reviewed the details of your complaint.',
+        ComplaintStatus.inProgress => 'In Progress: Action is currently underway to address this issue.',
+        ComplaintStatus.resolved => 'Resolved: The office has completed action on this complaint.',
+        ComplaintStatus.closed => 'Closed: This complaint case has been finalized.',
+        ComplaintStatus.flagged => 'Flagged: Marked by the system or staff for further verification.',
+        ComplaintStatus.needsReview => 'Needs Review: Pending manual review by city administrators.',
+      };
+
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
@@ -132,18 +147,22 @@ class StatusChip extends StatelessWidget {
         c = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
         filled = false;
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: filled ? c : c.withValues(alpha: isDark ? 0.14 : 0.06),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c, width: 1.2),
+    return Tooltip(
+      message: _tooltip,
+      triggerMode: TooltipTriggerMode.tap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: filled ? c : c.withValues(alpha: isDark ? 0.14 : 0.06),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: c, width: 1.2),
+        ),
+        child: Text(status.label,
+            style: TextStyle(
+                color: filled ? Colors.white : c,
+                fontWeight: FontWeight.w700,
+                fontSize: 11.5)),
       ),
-      child: Text(status.label,
-          style: TextStyle(
-              color: filled ? Colors.white : c,
-              fontWeight: FontWeight.w700,
-              fontSize: 11.5)),
     );
   }
 }

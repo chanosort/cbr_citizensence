@@ -141,9 +141,93 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 20),
+          const _HowItWorksSection(),
         ]),
       ),
     ),
+    );
+  }
+}
+
+class _HowItWorksSection extends StatelessWidget {
+  const _HowItWorksSection();
+
+  static const _steps = [
+    (
+      icon: Icons.edit_note_rounded,
+      title: '1. Submit Complaint',
+      desc: 'Report community issues in English, Tagalog, or Cebuano with optional photo proof.',
+    ),
+    (
+      icon: Icons.auto_awesome_rounded,
+      title: '2. AI Classification',
+      desc: 'NLP automatically detects urgency, category, and the right city office.',
+    ),
+    (
+      icon: Icons.support_agent_rounded,
+      title: '3. Office Review',
+      desc: 'Assigned Cabadbaran City staff receive, review, and act on your concern.',
+    ),
+    (
+      icon: Icons.task_alt_rounded,
+      title: '4. Resolution',
+      desc: 'Track real-time status updates and rate the service once resolved.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.panelBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.borderCol),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.info_outline_rounded, size: 18, color: context.accentCol),
+            const SizedBox(width: 8),
+            const Text('How it Works', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _steps.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: context.cardBg,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: context.borderCol),
+                  ),
+                  child: Icon(_steps[i].icon, size: 17, color: context.accentCol),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_steps[i].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      const SizedBox(height: 2),
+                      Text(
+                        _steps[i].desc,
+                        style: TextStyle(color: context.mutedCol, fontSize: 12, height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

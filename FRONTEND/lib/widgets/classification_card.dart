@@ -4,6 +4,7 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import 'chips.dart';
+import 'help_tip.dart';
 
 /// "ML Classification Result Card" from Activity 6: category, sentiment,
 /// priority, confidence, and the office the complaint will go to.
@@ -58,7 +59,15 @@ class ClassificationCard extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            child: Row(children: [
+              Flexible(
+                child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 6),
+              const HelpTip(
+                message: 'Our AI analyzes your complaint to determine priority and route it to the right office.',
+              ),
+            ]),
           ),
           if (loading && r != null)
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),

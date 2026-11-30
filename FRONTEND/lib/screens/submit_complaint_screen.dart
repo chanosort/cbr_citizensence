@@ -16,6 +16,7 @@ import '../widgets/app_shell.dart';
 import '../widgets/auth_layout.dart' show MessageBanner;
 import '../widgets/chips.dart';
 import '../widgets/classification_card.dart';
+import '../widgets/help_tip.dart';
 import '../widgets/terms_dialog.dart';
 
 class SubmitComplaintScreen extends StatefulWidget {
@@ -510,6 +511,12 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'Category *',
+              suffixIcon: const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: HelpTip(
+                  message: 'Auto-detected from your description using NLP. You can change it if another category fits better.',
+                ),
+              ),
               helperText: _categoryManuallySet
                   ? 'You chose this category.'
                   : 'Auto-detected from your description. Change it if needed.',
@@ -579,6 +586,12 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'Send to office *',
+              suffixIcon: const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: HelpTip(
+                  message: 'The city office suggested to handle your complaint. You can override this if needed.',
+                ),
+              ),
               helperText: _officeTouched
                   ? 'You chose this office.'
                   : 'Auto-suggested from your complaint. Change it if another office should handle this.',
