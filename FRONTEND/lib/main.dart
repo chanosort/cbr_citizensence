@@ -96,13 +96,13 @@ class _CitizenSenseAppState extends State<CitizenSenseApp> {
           ChangeNotifierProvider<DashboardProvider>.value(value: _dashboard),
           ChangeNotifierProvider<ThemeProvider>.value(value: widget.theme),
         ],
-        child: Consumer<ThemeProvider>(
-          builder: (context, themeProv, _) => MaterialApp.router(
+        child: Consumer2<ThemeProvider, AuthProvider>(
+          builder: (context, themeProv, authProv, _) => MaterialApp.router(
             title: 'Cabadbaran CitizenSense',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(),
             darkTheme: buildDarkTheme(),
-            themeMode: themeProv.mode,
+            themeMode: authProv.user != null ? themeProv.mode : ThemeMode.light,
             routerConfig: _router,
           ),
         ),
