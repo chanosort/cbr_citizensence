@@ -1,4 +1,4 @@
-import os, re, base64, hashlib, hmac, json, secrets, time, random, mimetypes
+import os, re, io, base64, hashlib, hmac, json, secrets, time, random, mimetypes
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -7,9 +7,9 @@ import bcrypt
 import jwt
 from fastapi import FastAPI, Depends, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, select, func
+from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, select, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
 try:
@@ -198,6 +198,16 @@ class SecurityQuestion(Base):
     question: Mapped[str] = mapped_column(String(512))
     answer_hash: Mapped[str] = mapped_column(String(256))
     position: Mapped[int] = mapped_column(Integer, default=1)
+
+class ComplaintAttachment(Base):
+    __tablename__ = 'complaint_attachments_tbl'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    complaint_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(100))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 def _rename_tables_to_tbl(db_engine):
     """Rename legacy tables without _tbl suffix so every table ends with _tbl."""
@@ -1445,11 +1455,72 @@ def classify(data: ClassifyIn, user: User = Depends(current_user)):
 
 # ─── Complaints ───────────────────────────────────────────────────────────────
 
+_MAX_RAW_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB raw limit before compression
+_MAX_DB_ATTACHMENT_BYTES = 2 * 1024 * 1024  # 2 MB stored limit (Neon free-plan friendly)
+_ALLOWED_IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+
+
+def _process_uploaded_attachment(raw_bytes: bytes, filename: str) -> tuple[bytes, str, str]:
+    """
+    Validate and compress/resize uploaded complaint attachments before storing in PostgreSQL BYTEA.
+    Returns (processed_bytes, content_type, safe_filename).
+    """
+    if not raw_bytes:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Uploaded file is empty.'})
+    if len(raw_bytes) > _MAX_RAW_UPLOAD_BYTES:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Uploaded file is too large (max 10 MB).'})
+
+    clean_name = os.path.basename(filename or 'attachment')
+    ext = os.path.splitext(clean_name)[1].lower()
+    if ext == '.pdf':
+        if not raw_bytes.startswith(b'%PDF'):
+            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Invalid PDF file.'})
+        if len(raw_bytes) > _MAX_DB_ATTACHMENT_BYTES:
+            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'PDF exceeds 2 MB limit.'})
+        return raw_bytes, 'application/pdf', clean_name
+
+    if ext not in _ALLOWED_IMAGE_EXTS:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Only JPG, PNG, WebP, GIF, or PDF attachments are allowed.'})
+
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode not in ('RGB', 'L'):
+                img = img.convert('RGB')
+            elif img.mode == 'L':
+                img = img.convert('RGB')
+            img.thumbnail((1280, 1280))
+            out_bytes = b''
+            for quality in (82, 72, 60):
+                buf = io.BytesIO()
+                img.save(buf, format='JPEG', quality=quality, optimize=True)
+                out_bytes = buf.getvalue()
+                if len(out_bytes) <= _MAX_DB_ATTACHMENT_BYTES:
+                    break
+            if len(out_bytes) > _MAX_DB_ATTACHMENT_BYTES:
+                raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Compressed image still exceeds 2 MB limit.'})
+            stem = os.path.splitext(clean_name)[0] or 'image'
+            return out_bytes, 'image/jpeg', f'{stem}.jpg'
+    except HTTPException:
+        raise
+    except ImportError:
+        if len(raw_bytes) > _MAX_DB_ATTACHMENT_BYTES:
+            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Image exceeds 2 MB limit.'})
+        mime, _ = mimetypes.guess_type(clean_name)
+        return raw_bytes, mime or 'image/jpeg', clean_name
+    except Exception:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Invalid or corrupted image file.'})
+
+
 @app.post('/api/complaints')
 async def create_complaint(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_role(user, 'citizen')
     content_type = request.headers.get('content-type', '').lower()
     attachment_filename = None
+    att_payload: Optional[tuple[bytes, str, str]] = None
 
     if 'multipart/form-data' in content_type:
         form = await request.form()
@@ -1465,12 +1536,11 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         file_field = form.get('attachment')
         if file_field and hasattr(file_field, 'filename') and file_field.filename:
             raw_name = os.path.basename(file_field.filename)
-            safe_name = f"{int(time.time())}_{secrets.token_hex(4)}_{raw_name}"
-            save_path = os.path.join(UPLOAD_DIR, safe_name)
             content = await file_field.read()
-            with open(save_path, 'wb') as f:
-                f.write(content)
+            att_bytes, att_mime, processed_name = _process_uploaded_attachment(content, raw_name)
+            safe_name = f"{int(time.time())}_{secrets.token_hex(4)}_{processed_name}"
             attachment_filename = safe_name
+            att_payload = (att_bytes, att_mime, safe_name)
     else:
         try:
             body = await request.json()
@@ -1515,6 +1585,16 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         needs_review=needs_review,
     )
     db.add(c); db.commit(); db.refresh(c)
+    if att_payload is not None:
+        att_bytes, att_mime, att_name = att_payload
+        db.add(ComplaintAttachment(
+            complaint_id=c.id,
+            filename=att_name,
+            content_type=att_mime,
+            data=att_bytes,
+            size_bytes=len(att_bytes),
+        ))
+        db.commit()
     if not is_flagged and not needs_review:
         sync_complaint_offices(db, ComplaintOffice, c.id, all_oids or [primary_oid], initial_status='pending')
         _notify_new_complaint(db, c, user)
@@ -1551,14 +1631,31 @@ def get_complaint_attachment(
 
     # Permission check: Citizen owner, Admin, or Staff of the assigned/co-office
     co_ids = [int(x) for x in (c.co_office_ids or '').split(',') if x.strip().isdigit()]
+    assigned_ids = {a['office_id'] for a in get_assigned_offices(db, ComplaintOffice, c.id)}
+    if c.office_id:
+        assigned_ids.add(c.office_id)
+    assigned_ids.update(co_ids)
     if user.role == 'citizen' and c.citizen_id != user.id:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Not your complaint.'})
-    if user.role == 'staff' and c.office_id != user.office_id and user.office_id not in co_ids:
+    if user.role == 'staff' and (not user.office_id or user.office_id not in assigned_ids):
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Not assigned to your office.'})
 
+    # Serve from PostgreSQL BYTEA storage first (persistent across Render restarts)
+    att = db.scalar(select(ComplaintAttachment).where(ComplaintAttachment.complaint_id == c.id))
+    if att is not None:
+        return Response(
+            content=att.data,
+            media_type=att.content_type or 'application/octet-stream',
+            headers={
+                'Content-Disposition': f'inline; filename="{att.filename}"',
+                'Cache-Control': 'private, max-age=86400',
+            },
+        )
+
+    # Fallback: serve legacy file from disk if it still exists
     file_path = os.path.join(UPLOAD_DIR, c.attachment_name)
     if not os.path.isfile(file_path):
-        raise HTTPException(404, detail={'code': 'NOT_FOUND', 'message': 'File missing from server disk.'})
+        raise HTTPException(404, detail={'code': 'NOT_FOUND', 'message': 'Attachment not found (legacy file may have been lost before database storage migration).'})
 
     mime, _ = mimetypes.guess_type(file_path)
     return FileResponse(file_path, media_type=mime or 'application/octet-stream', filename=c.attachment_name)
