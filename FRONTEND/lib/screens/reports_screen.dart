@@ -290,12 +290,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
     Widget stat(String label, String value, Color color, IconData icon) => Expanded(
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(18)),
+            decoration: BoxDecoration(
+              color: context.panelBg,
+              borderRadius: BorderRadius.circular(18),
+              border: context.isDark ? Border.all(color: context.borderCol) : null,
+            ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(icon, color: color, size: 26),
               const SizedBox(height: 8),
               Text(value, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, height: 1.1)),
-              Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              Text(label, style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
             ]),
           ),
         );
@@ -304,9 +308,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.borderCol),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
@@ -317,15 +321,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
     if (d.total == 0) {
       return [
-        card('No data', const Text('No complaints match these filters. Try a longer period or select "All time".',
-            style: TextStyle(color: AppColors.muted))),
+        card('No data', Text('No complaints match these filters. Try a longer period or select "All time".',
+            style: TextStyle(color: context.mutedCol))),
       ];
     }
 
     return [
       LayoutBuilder(builder: (context, box) {
         final tiles = [
-          stat('Total complaints', '${d.total}', AppColors.navy, Icons.inventory_2_outlined),
+          stat('Total complaints', '${d.total}', context.accentCol, Icons.inventory_2_outlined),
           stat('Still open', '${d.open}', const Color(0xFFEF9F1A), Icons.hourglass_top_rounded),
           stat('Resolved or closed', '${d.resolved}', AppColors.forest, Icons.task_alt_rounded),
           stat('Service level', '${d.serviceLevel.toStringAsFixed(1)}%', AppColors.seal, Icons.speed_rounded),
@@ -389,19 +393,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ]),
               ),
             ),
-            const Divider(height: 1, color: AppColors.line),
+            Divider(height: 1, color: context.borderCol),
           ],
           if (d.rows.length > 15)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline_rounded, size: 15, color: AppColors.muted),
+                  Icon(Icons.info_outline_rounded, size: 15, color: context.mutedCol),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       '+ ${d.rows.length - 15} more complaints. Click "Download Report" to export all ${d.total} rows as a formatted CSV.',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                      style: TextStyle(color: context.mutedCol, fontSize: 12.5),
                     ),
                   ),
                 ],

@@ -58,8 +58,8 @@ class _LoginScreenState extends State<LoginScreen> {
           Text('Welcome',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          const Text('Log in to file or manage complaints.',
-              style: TextStyle(color: AppColors.muted)),
+          Text('Log in to file or manage complaints.',
+              style: TextStyle(color: context.mutedCol)),
           const SizedBox(height: 22),
           if (widget.justRegistered && auth.error == null) ...[
             const MessageBanner(message: 'Account created. Check your email for the verification code.', good: true),
@@ -133,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text('No account yet?', style: TextStyle(color: AppColors.muted)),
+              Text('No account yet?', style: TextStyle(color: context.mutedCol)),
               const SizedBox(width: 4),
               TextButton(
                 onPressed: () => context.go('/register'),

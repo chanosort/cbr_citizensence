@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
+import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
@@ -276,7 +277,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: ctx.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
@@ -290,30 +291,39 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   width: 68,
                   height: 68,
                   decoration: BoxDecoration(
-                    color: AppColors.forest.withValues(alpha: 0.12),
+                    color: AppColors.forest.withValues(alpha: 0.14),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.check_circle_rounded, color: AppColors.forest, size: 44),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Complaint Submitted!',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: AppColors.ink),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: ctx.inkCol),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
-                  'Reference #${c.id}',
-                  style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700, fontSize: 13.5),
+                  c.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ctx.accentCol, fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Submitted ${fmtDate(c.createdAt)}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: ctx.mutedCol, fontSize: 12),
                 ),
                 const SizedBox(height: 16),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.panel,
+                    color: ctx.panelBg,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(color: ctx.borderCol),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,7 +367,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
         child: SizedBox(
           width: 300,
           child: Row(children: [
-            Expanded(child: Text(k, style: const TextStyle(color: AppColors.muted))),
+            Expanded(child: Text(k, style: TextStyle(color: context.mutedCol))),
             Flexible(child: v),
           ]),
         ),
@@ -395,17 +405,17 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('File a complaint', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('Fire, injury, or danger to life? Call 911 first, then file here.',
-              style: TextStyle(color: AppColors.muted)),
+          Text('Fire, injury, or danger to life? Call 911 first, then file here.',
+              style: TextStyle(color: context.mutedCol)),
           const SizedBox(height: 22),
 
           // ── Description FIRST — NLP reads this to auto-detect category ──
@@ -429,26 +439,28 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           // ── NLP auto-detection hint ────────────────────────────────────
           if (_categoryId != null && !_categoryManuallySet) ...[
             Builder(builder: (context) {
+              final isDark = context.isDark;
               final isMulti = _result != null && _result!.coOfficeIds.isNotEmpty;
               final officeDisplay = isMulti && _result!.officeNames.isNotEmpty
                   ? _result!.officeNames.join(' & ')
                   : (_officeId != null ? officeById(_officeId!).name : 'Suggested office');
+              final accent = isMulti
+                  ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
+                  : (isDark ? const Color(0xFF4ADE80) : AppColors.forest);
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isMulti ? const Color(0xFFE0F2FE) : const Color(0xFFE8F5E9),
+                  color: isDark
+                      ? accent.withValues(alpha: 0.14)
+                      : (isMulti ? const Color(0xFFE0F2FE) : const Color(0xFFE8F5E9)),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isMulti
-                        ? const Color(0xFF0284C7).withValues(alpha: 0.35)
-                        : AppColors.forest.withValues(alpha: 0.35),
-                  ),
+                  border: Border.all(color: accent.withValues(alpha: 0.4)),
                 ),
                 child: Row(children: [
                   Icon(
                     isMulti ? Icons.hub_rounded : Icons.auto_awesome_rounded,
                     size: 18,
-                    color: isMulti ? const Color(0xFF0284C7) : AppColors.forest,
+                    color: accent,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -456,7 +468,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                       text: TextSpan(
                         style: TextStyle(
                           fontSize: 13,
-                          color: isMulti ? const Color(0xFF0369A1) : AppColors.forest,
+                          color: accent,
                           height: 1.35,
                         ),
                         children: [
@@ -507,7 +519,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                 .map((c) => DropdownMenuItem(
                       value: c.id,
                       child: Row(children: [
-                        Icon(c.icon, size: 18, color: AppColors.navy),
+                        Icon(c.icon, size: 18, color: context.accentCol),
                         const SizedBox(width: 10),
                         Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
                       ]),
@@ -553,7 +565,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   child: Text(
                     selected?.name ?? 'Tap to search & select barangay (31 barangays)',
                     style: TextStyle(
-                      color: selected == null ? AppColors.muted : null,
+                      color: selected == null ? context.mutedCol : null,
                     ),
                   ),
                 ),
@@ -583,22 +595,22 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           ),
           space,
           Row(children: [
-            const Icon(Icons.add_a_photo_outlined, size: 18, color: AppColors.navy),
+            Icon(Icons.add_a_photo_outlined, size: 18, color: context.accentCol),
             const SizedBox(width: 8),
             const Text('Verification Photo / Proof',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
             const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(6)),
-              child: const Text('Optional',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(6)),
+              child: Text('Optional',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.mutedCol)),
             ),
           ]),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Upload a clear photo or document of the issue. City staff and administrators can view this image to verify and respond to your complaint faster.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35),
+            style: TextStyle(color: context.mutedCol, fontSize: 12, height: 1.35),
           ),
           const SizedBox(height: 10),
           if (_attachment == null)
@@ -614,9 +626,9 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.panel,
+                color: context.panelBg,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.line),
+                border: Border.all(color: context.borderCol),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
@@ -628,7 +640,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       Text(_size(_attachment!.size),
-                          style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                          style: TextStyle(color: context.mutedCol, fontSize: 11.5)),
                     ]),
                   ),
                   TextButton.icon(
@@ -682,12 +694,12 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text.rich(TextSpan(style: const TextStyle(height: 1.4), children: [
+                child: Text.rich(TextSpan(style: TextStyle(height: 1.4, color: context.inkCol), children: [
                   const TextSpan(text: 'I confirm these details are true and I agree to the '),
                   TextSpan(
                     text: 'Terms of Use and Data Privacy Notice',
                     recognizer: _termsTap,
-                    style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
+                    style: TextStyle(color: context.accentCol, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
                   ),
                   const TextSpan(text: ', including automatic NLP classification of my complaint.'),
                 ])),
@@ -750,7 +762,7 @@ Future<int?> _pickBarangayDialog(BuildContext context, int? currentId) {
                   const SizedBox(height: 10),
                   Expanded(
                     child: filtered.isEmpty
-                        ? const Center(child: Text('No matching barangay.', style: TextStyle(color: AppColors.muted)))
+                        ? Center(child: Text('No matching barangay.', style: TextStyle(color: ctx.mutedCol)))
                         : ListView.builder(
                             itemCount: filtered.length,
                             itemBuilder: (_, i) {
@@ -762,7 +774,7 @@ Future<int?> _pickBarangayDialog(BuildContext context, int? currentId) {
                                 selected: selected,
                                 leading: Icon(
                                   selected ? Icons.check_circle_rounded : Icons.location_on_outlined,
-                                  color: selected ? AppColors.navy : AppColors.muted,
+                                  color: selected ? ctx.accentCol : ctx.mutedCol,
                                   size: 20,
                                 ),
                                 title: Text(b.name, style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600)),

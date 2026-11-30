@@ -127,7 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             _step == 0
                 ? 'Step 1 of 2 — Account details. Staff and admin accounts are set up by administrators.'
                 : 'Step 2 of 2 — Choose 3 unique security questions for account recovery.',
-            style: const TextStyle(color: AppColors.muted),
+            style: TextStyle(color: context.mutedCol),
           ),
           const SizedBox(height: 12),
           Row(children: [
@@ -135,7 +135,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Container(
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.navy,
+                  color: context.accentCol,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -145,7 +145,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Container(
                 height: 4,
                 decoration: BoxDecoration(
-                  color: _step == 1 ? AppColors.navy : AppColors.line,
+                  color: _step == 1 ? context.accentCol : context.borderCol,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -225,9 +225,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             Text('Security Questions',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Choose 3 different questions and provide your answers for account recovery.',
-              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+              style: TextStyle(color: context.mutedCol, fontSize: 12.5),
             ),
             const SizedBox(height: 12),
             _buildQuestionPicker(
@@ -273,8 +273,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     TextSpan(
                       text: 'Terms of Use and Data Privacy Notice',
                       recognizer: _termsTap,
-                      style: const TextStyle(
-                          color: AppColors.navy,
+                      style: TextStyle(
+                          color: context.accentCol,
                           fontWeight: FontWeight.w700,
                           decoration: TextDecoration.underline),
                     ),
@@ -314,7 +314,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ],
           const SizedBox(height: 18),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            const Text('Already registered?', style: TextStyle(color: AppColors.muted)),
+            Text('Already registered?', style: TextStyle(color: context.mutedCol)),
             TextButton(onPressed: () => context.go('/login'), child: const Text('Log in')),
           ]),
         ]),

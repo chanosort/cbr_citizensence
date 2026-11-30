@@ -85,7 +85,7 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
       return c.title.toLowerCase().contains(q) ||
           categoryById(c.categoryId).name.toLowerCase().contains(q) ||
           c.citizenName.toLowerCase().contains(q) ||
-          '#${c.id}'.contains(q);
+          (_role != UserRole.citizen && '#${c.id}'.contains(q));
     }).toList();
     list.sort((a, b) {
       if (_byPriority) {
@@ -116,7 +116,7 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
     } else if (_error != null) {
       body = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.cloud_off_rounded, size: 40, color: AppColors.muted),
+          Icon(Icons.cloud_off_rounded, size: 40, color: context.mutedCol),
           const SizedBox(height: 10),
           Text(_error!),
           const SizedBox(height: 12),
@@ -135,7 +135,12 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           _controls(items.length),
           const SizedBox(height: 14),
           if (items.isEmpty) _empty() else ...[
-            for (final c in visible) _ComplaintTile(c: c, showCitizen: _role != UserRole.citizen),
+            for (final c in visible)
+              _ComplaintTile(
+                c: c,
+                showCitizen: _role != UserRole.citizen,
+                showId: _role != UserRole.citizen,
+              ),
             if (items.length > visible.length)
               Center(
                 child: TextButton(
@@ -221,7 +226,7 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           ),
         ),
         if (_role != UserRole.citizen)
-          Text('$count complaint${count == 1 ? '' : 's'}', style: const TextStyle(color: AppColors.muted)),
+          Text('$count complaint${count == 1 ? '' : 's'}', style: TextStyle(color: context.mutedCol)),
         if (_hasFilters) TextButton(onPressed: _clear, child: const Text('Clear filters')),
       ]),
     ]);
@@ -232,13 +237,13 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 48),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: Center(
         child: Column(children: [
-          const Icon(Icons.inbox_outlined, size: 40, color: AppColors.muted),
+          Icon(Icons.inbox_outlined, size: 40, color: context.mutedCol),
           const SizedBox(height: 10),
           Text(filtered ? 'No complaints match these filters.' : 'No complaints yet.',
               style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -248,8 +253,8 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           else if (_role == UserRole.citizen)
             TextButton(onPressed: () => context.go('/submit-complaint'), child: const Text('Submit a complaint'))
           else
-            const Text('New complaints routed here will appear in this list.',
-                style: TextStyle(color: AppColors.muted)),
+            Text('New complaints routed here will appear in this list.',
+                style: TextStyle(color: context.mutedCol)),
         ]),
       ),
     );
@@ -257,14 +262,15 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
 }
 
 class _ComplaintTile extends StatelessWidget {
-  const _ComplaintTile({required this.c, required this.showCitizen});
+  const _ComplaintTile({required this.c, required this.showCitizen, required this.showId});
   final Complaint c;
   final bool showCitizen;
+  final bool showId;
 
   @override
   Widget build(BuildContext context) {
     final meta = [
-      '#${c.id}',
+      if (showId) '#${c.id}',
       categoryById(c.categoryId).name,
       if (showCitizen && c.citizenName.isNotEmpty) c.citizenName,
       officeById(c.officeId).shortName,
@@ -273,7 +279,7 @@ class _ComplaintTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -281,14 +287,14 @@ class _ComplaintTile extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.borderCol),
             ),
             child: IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Container(
                   width: 6,
                   decoration: BoxDecoration(
-                    color: c.priority.color,
+                    color: c.priority.adaptiveColor(context.isDark),
                     borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
                   ),
                 ),
@@ -299,7 +305,7 @@ class _ComplaintTile extends StatelessWidget {
                       Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                       const SizedBox(height: 4),
-                      Text(meta, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                      Text(meta, style: TextStyle(color: context.mutedCol, fontSize: 12)),
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
@@ -312,9 +318,9 @@ class _ComplaintTile extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                               decoration: BoxDecoration(
-                                color: AppColors.panel,
+                                color: context.panelBg,
                                 borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: AppColors.line),
+                                border: Border.all(color: context.borderCol),
                               ),
                               child: Row(mainAxisSize: MainAxisSize.min, children: [
                                 Icon(
@@ -322,15 +328,15 @@ class _ComplaintTile extends StatelessWidget {
                                       ? Icons.photo_camera_rounded
                                       : Icons.attach_file_rounded,
                                   size: 13,
-                                  color: AppColors.navy,
+                                  color: context.accentCol,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   c.isImageAttachment ? 'Photo Proof' : 'Attached Proof',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                                    color: context.accentCol,
                                   ),
                                 ),
                               ]),
@@ -340,9 +346,9 @@ class _ComplaintTile extends StatelessWidget {
                     ]),
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.only(right: 12),
-                  child: Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Icon(Icons.chevron_right_rounded, color: context.mutedCol),
                 ),
               ]),
             ),

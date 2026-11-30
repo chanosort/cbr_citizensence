@@ -97,7 +97,7 @@ class _TermsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: context.cardBg,
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
@@ -117,19 +117,19 @@ class _TermsDialog extends StatelessWidget {
                       style: Theme.of(context)
                           .textTheme
                           .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800, color: AppColors.navy),
+                          ?.copyWith(fontWeight: FontWeight.w800, color: context.accentCol),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'City Government of Cabadbaran · CitizenSense',
-                      style: TextStyle(fontSize: 12, color: AppColors.muted),
+                      style: TextStyle(fontSize: 12, color: context.mutedCol),
                     ),
                   ],
                 ),
               ),
             ]),
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.borderCol),
           Flexible(
             child: ListView.separated(
               padding: const EdgeInsets.all(22),
@@ -141,28 +141,28 @@ class _TermsDialog extends StatelessWidget {
                 return Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.canvas,
+                    color: context.panelBg,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(color: context.borderCol),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         s.$1,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 14,
-                          color: AppColors.navy,
+                          color: context.accentCol,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         s.$2,
-                        style: const TextStyle(
+                        style: TextStyle(
                           height: 1.5,
                           fontSize: 13,
-                          color: AppColors.ink,
+                          color: context.inkCol,
                         ),
                       ),
                     ],
@@ -171,15 +171,15 @@ class _TermsDialog extends StatelessWidget {
               },
             ),
           ),
-          const Divider(height: 1, color: AppColors.line),
+          Divider(height: 1, color: context.borderCol),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Republic Act No. 10173 Compliant',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.muted, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 11.5, color: context.mutedCol, fontWeight: FontWeight.w600),
                 ),
                 Row(children: [
                   TextButton(

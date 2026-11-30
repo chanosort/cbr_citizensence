@@ -61,7 +61,7 @@ class AuthLayout extends StatelessWidget {
           Expanded(
             flex: 5,
             child: ColoredBox(
-              color: AppColors.canvas,
+              color: Theme.of(context).scaffoldBackgroundColor,
               child: Center(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
@@ -229,7 +229,7 @@ Future<void> showCenterPromptDialog(
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: ctx.cardBg,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       icon: Icon(

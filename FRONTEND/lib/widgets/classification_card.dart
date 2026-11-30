@@ -45,16 +45,16 @@ class ClassificationCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(10)),
-            child: const Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.navy),
+            decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(10)),
+            child: Icon(Icons.auto_awesome_rounded, size: 18, color: context.accentCol),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -80,11 +80,11 @@ class _Idle extends StatelessWidget {
   const _Idle();
 
   @override
-  Widget build(BuildContext context) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Choose a category and the system rates how urgent your complaint is, right away.',
-            style: TextStyle(color: AppColors.muted, height: 1.45)),
-        SizedBox(height: 18),
-        PriorityMeter(),
+            style: TextStyle(color: context.mutedCol, height: 1.45)),
+        const SizedBox(height: 18),
+        const PriorityMeter(),
       ]);
 }
 
@@ -92,10 +92,10 @@ class _Analyzing extends StatelessWidget {
   const _Analyzing();
 
   @override
-  Widget build(BuildContext context) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Analyzing your complaint…', style: TextStyle(fontWeight: FontWeight.w600)),
-        SizedBox(height: 14),
-        LinearProgressIndicator(minHeight: 6, color: AppColors.navy, backgroundColor: AppColors.line),
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Analyzing your complaint…', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 14),
+        LinearProgressIndicator(minHeight: 6, color: context.accentCol, backgroundColor: context.borderCol),
       ]);
 }
 
@@ -106,9 +106,9 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: AppColors.muted, size: 20),
+        Icon(icon, color: context.mutedCol, size: 20),
         const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(color: AppColors.muted, height: 1.45))),
+        Expanded(child: Text(text, style: TextStyle(color: context.mutedCol, height: 1.45))),
       ]);
 }
 
@@ -133,20 +133,20 @@ class _Result extends StatelessWidget {
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
           Text(p.label, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: p.color)),
           const SizedBox(width: 8),
-          const Text('priority', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
+          Text('priority', style: TextStyle(color: context.mutedCol, fontWeight: FontWeight.w600)),
         ]),
         const SizedBox(height: 12),
         PriorityMeter(priority: p),
         const SizedBox(height: 12),
         Text(p.blurb, style: const TextStyle(height: 1.45)),
         const SizedBox(height: 16),
-        const Divider(color: AppColors.line, height: 1),
+        Divider(color: context.borderCol, height: 1),
         const SizedBox(height: 14),
         _Row(label: 'Category', child: Text(r.category, style: const TextStyle(fontWeight: FontWeight.w700))),
         _Row(
           label: 'Sentiment',
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(_sentimentIcon, size: 18, color: AppColors.navy),
+            Icon(_sentimentIcon, size: 18, color: context.accentCol),
             const SizedBox(width: 6),
             Text(r.sentiment[0].toUpperCase() + r.sentiment.substring(1),
                 style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -162,8 +162,8 @@ class _Result extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: r.confidence,
                   minHeight: 6,
-                  color: AppColors.navy,
-                  backgroundColor: AppColors.line,
+                  color: context.accentCol,
+                  backgroundColor: context.borderCol,
                 ),
               ),
             ),
@@ -181,14 +181,14 @@ class _Result extends StatelessWidget {
           ),
         ] else if (r.keywords.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('Picked up from your description', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+          Text('Picked up from your description', style: TextStyle(color: context.mutedCol, fontSize: 12)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final k in r.keywords)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(14)),
-                child: Text(k, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.navy)),
+                decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(14)),
+                child: Text(k, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.accentCol)),
               ),
           ]),
         ],
@@ -206,7 +206,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Row(children: [
-          Expanded(child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13))),
+          Expanded(child: Text(label, style: TextStyle(color: context.mutedCol, fontSize: 13))),
           Flexible(child: Align(alignment: Alignment.centerRight, child: child)),
         ]),
       );
@@ -219,22 +219,31 @@ class _JokeWarning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final bg = isDark ? const Color(0xFF450A0A) : const Color(0xFFFEF2F2);
+    final border = isDark ? const Color(0xFF991B1B) : const Color(0xFFFECACA);
+    final chipBg = isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2);
+    final chipBorder = isDark ? const Color(0xFFB91C1C) : const Color(0xFFFCA5A5);
+    final titleCol = isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626);
+    final bodyCol = isDark ? const Color(0xFFFECACA) : const Color(0xFF991B1B);
+    final subCol = isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB91C1C);
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
+        color: bg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFECACA)),
+        border: Border.all(color: border),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Row(children: [
-          Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 22),
-          SizedBox(width: 8),
+        Row(children: [
+          Icon(Icons.warning_amber_rounded, color: titleCol, size: 22),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Invalid Complaint Detected',
               style: TextStyle(
-                color: Color(0xFFDC2626),
+                color: titleCol,
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
               ),
@@ -246,30 +255,30 @@ class _JokeWarning extends StatelessWidget {
           words.isNotEmpty
               ? 'The word/phrase ${words.map((w) => '"$w"').join(', ')} you typed belongs to the Joke / Spam category. Please provide a real description of your concern.'
               : 'This does not appear to be a legitimate complaint. Please provide a real description of your concern.',
-          style: const TextStyle(color: Color(0xFF991B1B), fontSize: 13, height: 1.45),
+          style: TextStyle(color: bodyCol, fontSize: 13, height: 1.45),
         ),
         if (words.isNotEmpty) ...[
           const SizedBox(height: 10),
-          const Text('Words captured:', style: TextStyle(color: Color(0xFFB91C1C), fontSize: 12, fontWeight: FontWeight.w700)),
+          Text('Words captured:', style: TextStyle(color: subCol, fontSize: 12, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final w in words)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEE2E2),
+                  color: chipBg,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFFCA5A5)),
+                  border: Border.all(color: chipBorder),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.flag_rounded, size: 13, color: Color(0xFFDC2626)),
+                  Icon(Icons.flag_rounded, size: 13, color: titleCol),
                   const SizedBox(width: 4),
                   Text(
                     '"$w"',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFDC2626),
+                      color: titleCol,
                     ),
                   ),
                 ]),
@@ -280,24 +289,24 @@ class _JokeWarning extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFFFEE2E2),
+            color: chipBg,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(children: [
-            const Icon(Icons.info_outline_rounded, size: 14, color: Color(0xFFB91C1C)),
+            Icon(Icons.info_outline_rounded, size: 14, color: subCol),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 reason,
-                style: const TextStyle(fontSize: 11.5, color: Color(0xFFB91C1C), fontStyle: FontStyle.italic),
+                style: TextStyle(fontSize: 11.5, color: subCol, fontStyle: FontStyle.italic),
               ),
             ),
           ]),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           '⚠ You cannot submit this complaint.',
-          style: TextStyle(color: Color(0xFFDC2626), fontSize: 12, fontWeight: FontWeight.w700),
+          style: TextStyle(color: titleCol, fontSize: 12, fontWeight: FontWeight.w700),
         ),
       ]),
     );

@@ -1831,7 +1831,7 @@ def post_complaint_message(complaint_id: int, data: MessageIn, user: User = Depe
 
     # Notify the other party
     if user.role in ('staff', 'admin'):
-        _push_notification(db, c.citizen_id, c.id, 'status_update', f'Follow-up question on complaint #{c.id}: "{text[:80]}"')
+        _push_notification(db, c.citizen_id, c.id, 'status_update', f'Follow-up question on your complaint "{c.title[:60]}": "{text[:80]}"')
         db.commit()
     else:
         office_ids = {c.office_id} | set(co_ids)
@@ -2373,6 +2373,15 @@ def admin_offices(user: User = Depends(current_user), db: Session = Depends(get_
 
 # ─── Notifications ────────────────────────────────────────────────────────────
 
+def _sanitize_citizen_notification_text(text: str) -> str:
+    """Remove any complaint reference numbers (e.g. #17, Complaint 17, Ref 17, CS-0017) for citizens."""
+    if not text:
+        return text
+    cleaned = re.sub(r'(?i)\b(?:complaint|ref(?:erence)?|no\.?|id)\s*(?:#|:)?\s*\d+\b', 'your complaint', text)
+    cleaned = re.sub(r'\bCS-\d+\b', 'your complaint', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\s*#\d+\b', '', cleaned)
+    return re.sub(r'\s{2,}', ' ', cleaned).strip()
+
 @app.get('/api/notifications')
 def notifications(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Return persistent notifications for the current user, newest first."""
@@ -2382,10 +2391,11 @@ def notifications(user: User = Depends(current_user), db: Session = Depends(get_
         .order_by(Notification.created_at.desc())
         .limit(100)
     ))
+    is_citizen = (user.role == 'citizen')
     items = [
         {
             'id': n.id,
-            'text': n.text,
+            'text': _sanitize_citizen_notification_text(n.text) if is_citizen else n.text,
             'type': n.type,
             'complaint_id': n.complaint_id,
             'at': iso(n.created_at),

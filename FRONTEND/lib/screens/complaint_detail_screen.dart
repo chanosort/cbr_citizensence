@@ -75,7 +75,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     } else if (_error != null && _d == null) {
       body = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.search_off_rounded, size: 40, color: AppColors.muted),
+          Icon(Icons.search_off_rounded, size: 40, color: context.mutedCol),
           const SizedBox(height: 10),
           Text(_error!, style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
@@ -166,7 +166,12 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         );
       });
     }
-    return AppShell(title: 'Complaint #${widget.id}', activeLabel: role.listLabel, child: body);
+    final isCitizen = user?.role == UserRole.citizen;
+    return AppShell(
+      title: isCitizen ? 'Complaint Details' : 'Complaint #${widget.id}',
+      activeLabel: role.listLabel,
+      child: body,
+    );
   }
 }
 
@@ -179,9 +184,9 @@ class _Box extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: context.borderCol),
         ),
         child: child,
       );
@@ -223,7 +228,7 @@ class _Main extends StatelessWidget {
     Widget kv(String k, String v) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 110, child: Text(k, style: const TextStyle(color: AppColors.muted, fontSize: 13))),
+            SizedBox(width: 110, child: Text(k, style: TextStyle(color: context.mutedCol, fontSize: 13))),
             Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5))),
           ]),
         );
@@ -248,13 +253,13 @@ class _Main extends StatelessWidget {
           kv('Location', d.locationName.isEmpty ? '—' : d.locationName),
           kv('Submitted', fmtDate(c.createdAt)),
           if (showCitizen && c.citizenName.isNotEmpty) kv('Filed by', c.citizenName),
-          const Divider(color: AppColors.line, height: 28),
+          Divider(color: context.borderCol, height: 28),
           const Text('Description', style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           Text(c.description.isEmpty ? 'No description provided.' : c.description,
               style: const TextStyle(height: 1.5)),
           if (c.hasAttachment) ...[
-            const Divider(color: AppColors.line, height: 28),
+            Divider(color: context.borderCol, height: 28),
             _VerificationPhotoCard(c: c),
           ],
         ]),
@@ -274,7 +279,7 @@ class _Main extends StatelessWidget {
                 if (offices.length > 1)
                   Text(
                     '${offices.where((o) => o.status == 'resolved').length}/${offices.length} resolved',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.mutedCol),
                   ),
               ],
             ),
@@ -289,9 +294,9 @@ class _Main extends StatelessWidget {
               const SizedBox(height: 10),
             ],
             if (otherOffices.isNotEmpty) ...[
-              const Divider(color: AppColors.line, height: 20),
-              const Text('Other assigned offices',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              Divider(color: context.borderCol, height: 20),
+              Text('Other assigned offices',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.mutedCol)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -311,20 +316,20 @@ class _Main extends StatelessWidget {
             const Text('Responses from the office', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
             if (d.responses.isEmpty)
-              const Text('No response yet. You will be notified when the office replies.',
-                  style: TextStyle(color: AppColors.muted))
+              Text('No response yet. You will be notified when the office replies.',
+                  style: TextStyle(color: context.mutedCol))
             else
               for (final r in d.responses.reversed)
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(14)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(r.message, style: const TextStyle(height: 1.45)),
                     const SizedBox(height: 6),
                     Text('${r.staffName} · ${fmtDate(r.createdAt)}',
-                        style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                        style: TextStyle(color: context.mutedCol, fontSize: 12)),
                   ]),
                 ),
           ]),
@@ -469,9 +474,9 @@ class _OfficeResponseBlock extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.panel,
+        color: context.panelBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -496,18 +501,18 @@ class _OfficeResponseBlock extends StatelessWidget {
         ]),
         const SizedBox(height: 10),
         if (responses.isEmpty)
-          const Text(
+          Text(
             'No response from this office yet.',
-            style: TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: context.mutedCol, fontSize: 13),
           )
         else
           for (var i = 0; i < responses.length; i++) ...[
-            if (i > 0) const Divider(color: AppColors.line, height: 18),
+            if (i > 0) Divider(color: context.borderCol, height: 18),
             Text(responses[i].message, style: const TextStyle(height: 1.45)),
             const SizedBox(height: 4),
             Text(
               '${responses[i].staffName} · ${fmtDate(responses[i].createdAt)}',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: context.mutedCol, fontSize: 12),
             ),
           ],
       ]),
@@ -533,12 +538,12 @@ class _Timeline extends StatelessWidget {
                   height: 12,
                   margin: const EdgeInsets.only(top: 4),
                   decoration: BoxDecoration(
-                    color: i == 0 ? AppColors.navy : Colors.white,
+                    color: i == 0 ? context.accentCol : context.cardBg,
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.navy, width: 2),
+                    border: Border.all(color: context.accentCol, width: 2),
                   ),
                 ),
-                if (i < items.length - 1) Expanded(child: Container(width: 2, color: AppColors.line)),
+                if (i < items.length - 1) Expanded(child: Container(width: 2, color: context.borderCol)),
               ]),
             ),
             const SizedBox(width: 10),
@@ -548,14 +553,14 @@ class _Timeline extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     StatusChip(items[i].status),
-                    Text(fmtDate(items[i].at), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    Text(fmtDate(items[i].at), style: TextStyle(color: context.mutedCol, fontSize: 12)),
                   ]),
                   if (items[i].note.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(items[i].note, style: const TextStyle(height: 1.4)),
                   ],
                   if (items[i].by.isNotEmpty)
-                    Text('by ${items[i].by}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    Text('by ${items[i].by}', style: TextStyle(color: context.mutedCol, fontSize: 12)),
                 ]),
               ),
             ),
@@ -663,17 +668,17 @@ class _FeedbackCardState extends State<_FeedbackCard> {
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(12)),
                 child: Text(c.feedbackComment!, style: const TextStyle(height: 1.4)),
               ),
             ],
           ] else if (!isResolved) ...[
-            const Text(
+            Text(
               'You can rate and leave feedback once this complaint is Resolved or Closed.',
-              style: TextStyle(color: AppColors.muted, fontSize: 13),
+              style: TextStyle(color: context.mutedCol, fontSize: 13),
             ),
           ] else if (widget.canRate) ...[
-            const Text('How satisfied are you with the resolution?', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            Text('How satisfied are you with the resolution?', style: TextStyle(color: context.mutedCol, fontSize: 13)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 4,
@@ -1039,9 +1044,9 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('Reclassify / Reassign Offices', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           'Correct the category or assigned offices if the AI routing needs adjustment.',
-          style: TextStyle(color: AppColors.muted, fontSize: 12.5),
+          style: TextStyle(color: context.mutedCol, fontSize: 12.5),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<int>(
@@ -1077,7 +1082,7 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
           },
         ),
         const SizedBox(height: 12),
-        const Text('Co-assigned offices', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.muted)),
+        Text('Co-assigned offices', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: context.mutedCol)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -1333,10 +1338,10 @@ class _VerificationPhotoCard extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        const Icon(Icons.verified_outlined, size: 18, color: AppColors.navy),
+        Icon(Icons.verified_outlined, size: 18, color: context.accentCol),
         const SizedBox(width: 8),
-        const Text('Verification Photo / Evidence',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.navy)),
+        Text('Verification Photo / Evidence',
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: context.accentCol)),
         const Spacer(),
         if (c.isImageAttachment && imageUrl.isNotEmpty)
           TextButton.icon(
@@ -1353,9 +1358,9 @@ class _VerificationPhotoCard extends StatelessWidget {
             width: double.infinity,
             constraints: const BoxConstraints(maxHeight: 280),
             decoration: BoxDecoration(
-              color: AppColors.panel,
+              color: context.panelBg,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.borderCol),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
@@ -1377,13 +1382,13 @@ class _VerificationPhotoCard extends StatelessWidget {
                       errorBuilder: (context, error, stackTrace) => Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.broken_image_rounded, size: 36, color: AppColors.muted),
+                          Icon(Icons.broken_image_rounded, size: 36, color: context.mutedCol),
                           const SizedBox(height: 8),
                           Text(c.attachmentName ?? 'Attached photo',
                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                           const SizedBox(height: 4),
-                          const Text('Could not load image preview from server.',
-                              style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                          Text('Could not load image preview from server.',
+                              style: TextStyle(color: context.mutedCol, fontSize: 12)),
                         ]),
                       ),
                     ),
@@ -1412,20 +1417,20 @@ class _VerificationPhotoCard extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.panel,
+            color: context.panelBg,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.borderCol),
           ),
           child: Row(children: [
-            const Icon(Icons.description_outlined, color: AppColors.navy, size: 28),
+            Icon(Icons.description_outlined, color: context.accentCol, size: 28),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(c.attachmentName ?? 'Document attached',
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                 const SizedBox(height: 2),
-                const Text('Verification document attached by citizen',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                Text('Verification document attached by citizen',
+                    style: TextStyle(color: context.mutedCol, fontSize: 12)),
               ]),
             ),
           ]),

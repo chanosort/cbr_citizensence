@@ -259,7 +259,6 @@ class _CitizenAnnouncementDialogState extends State<_CitizenAnnouncementDialog> 
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
@@ -297,10 +296,10 @@ class _CitizenAnnouncementDialogState extends State<_CitizenAnnouncementDialog> 
                   return Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0F172A) : AppColors.panel,
+                      color: context.panelBg,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isDark ? const Color(0xFF334155) : AppColors.line,
+                        color: context.borderCol,
                       ),
                     ),
                     child: Column(
@@ -327,7 +326,7 @@ class _CitizenAnnouncementDialogState extends State<_CitizenAnnouncementDialog> 
                                 softWrap: true,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isDark ? Colors.white60 : AppColors.muted,
+                                  color: context.mutedCol,
                                 ),
                               ),
                             ),

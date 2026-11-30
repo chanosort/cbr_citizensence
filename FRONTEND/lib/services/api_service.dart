@@ -1397,7 +1397,7 @@ class MockApiService implements ApiService {
       for (final c in _visible(me)) {
         for (final h in _history[c.id] ?? const <HistoryEntry>[]) {
           if (h.status != ComplaintStatus.submitted) {
-            out.add(AppNotice('Complaint #${c.id} is now ${h.status.label}.', h.at, c.id));
+            out.add(AppNotice('Your complaint "${c.title}" is now ${h.status.label}.', h.at, c.id));
           }
         }
       }

@@ -40,7 +40,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } else if (dash.error != null) {
       body = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.cloud_off_rounded, size: 40, color: AppColors.muted),
+          Icon(Icons.cloud_off_rounded, size: 40, color: context.mutedCol),
           const SizedBox(height: 10),
           Text(dash.error!),
           const SizedBox(height: 12),
@@ -121,7 +121,7 @@ class _Greeting extends StatelessWidget {
           Text('Hello, ${user.firstName}',
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
-          Text(sub, style: const TextStyle(color: AppColors.muted)),
+          Text(sub, style: TextStyle(color: context.mutedCol)),
         ]),
         if (user.role == UserRole.citizen)
           ElevatedButton.icon(
@@ -176,7 +176,11 @@ class _StatsPanel extends StatelessWidget {
       final wide = box.maxWidth >= 860;
       return Container(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(22)),
+        decoration: BoxDecoration(
+          color: context.panelBg,
+          borderRadius: BorderRadius.circular(22),
+          border: context.isDark ? Border.all(color: context.borderCol) : null,
+        ),
         child: wide
             ? Row(children: [
                 Expanded(
@@ -188,7 +192,7 @@ class _StatsPanel extends StatelessWidget {
                     ],
                   ]),
                 ),
-                Container(width: 1, height: 160, color: AppColors.line, margin: const EdgeInsets.symmetric(horizontal: 22)),
+                Container(width: 1, height: 160, color: context.borderCol, margin: const EdgeInsets.symmetric(horizontal: 22)),
                 Expanded(
                   flex: 5,
                   child: Row(children: [Expanded(child: Center(child: ring)), Expanded(child: Center(child: feedback))]),
@@ -199,7 +203,7 @@ class _StatsPanel extends StatelessWidget {
                   for (final s in stats) SizedBox(width: 150, child: s),
                 ]),
                 const SizedBox(height: 20),
-                const Divider(color: AppColors.line),
+                Divider(color: context.borderCol),
                 const SizedBox(height: 12),
                 Wrap(spacing: 32, runSpacing: 20, alignment: WrapAlignment.center, children: [ring, feedback]),
               ]),
@@ -231,7 +235,7 @@ class _StatBlock extends StatelessWidget {
       Icon(icon, color: color, size: 30),
       const SizedBox(height: 10),
       Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-      const Text('Last 7 days', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+      Text('Last 7 days', style: TextStyle(color: context.mutedCol, fontSize: 12)),
       const SizedBox(height: 8),
       Row(children: [
         Text('$value', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, height: 1.1)),
@@ -260,14 +264,22 @@ class _ServiceRing extends StatelessWidget {
       width: 160,
       height: 160,
       child: Stack(alignment: Alignment.center, children: [
-        Positioned.fill(child: CustomPaint(painter: RingPainter(value: level / 100, color: color))),
+        Positioned.fill(
+          child: CustomPaint(
+            painter: RingPainter(
+              value: level / 100,
+              color: color,
+              trackColor: context.isDark ? context.borderCol : Colors.white,
+            ),
+          ),
+        ),
         Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('Service Level', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 2),
           Text('${level.toStringAsFixed(1)}%',
               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
           Text('Target ${target.toStringAsFixed(0)}%',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+              style: TextStyle(color: context.mutedCol, fontSize: 11.5)),
         ]),
       ]),
     );
@@ -281,10 +293,10 @@ class _Feedback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      const Icon(Icons.sentiment_satisfied_alt_rounded, size: 46, color: AppColors.navy),
+      Icon(Icons.sentiment_satisfied_alt_rounded, size: 46, color: context.accentCol),
       const SizedBox(height: 8),
       const Text('Feedback Rating', style: TextStyle(fontWeight: FontWeight.w800)),
-      const Text('All time', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+      Text('All time', style: TextStyle(color: context.mutedCol, fontSize: 12)),
       const SizedBox(height: 6),
       Row(
         mainAxisSize: MainAxisSize.min,
@@ -293,7 +305,7 @@ class _Feedback extends StatelessWidget {
         children: [
           Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(width: 4),
-          const Text('of 5', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
+          Text('of 5', style: TextStyle(color: context.mutedCol, fontWeight: FontWeight.w600)),
         ],
       ),
     ]);
@@ -313,9 +325,9 @@ class _Card extends StatelessWidget {
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: context.borderCol),
         ),
         child: child,
       );
@@ -338,9 +350,9 @@ class _TrendCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.borderCol),
             ),
-            child: const Text('Last 14 days', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            child: Text('Last 14 days', style: TextStyle(fontSize: 12, color: context.mutedCol)),
           ),
         ]),
         const SizedBox(height: 10),
@@ -362,7 +374,7 @@ class _TrendCard extends StatelessWidget {
                   aColor: const Color(0xFF2F6BDB),
                   bColor: const Color(0xFF35C2F0),
                 )
-              : const Center(child: Text('No chart data yet.', style: TextStyle(color: AppColors.muted))),
+              : Center(child: Text('No chart data yet.', style: TextStyle(color: context.mutedCol))),
         ),
       ]),
     );
@@ -378,7 +390,7 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 14, height: 4, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+        Text(label, style: TextStyle(fontSize: 12, color: context.mutedCol)),
       ]);
 }
 
@@ -393,7 +405,7 @@ class _RecentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const head = TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted);
+    final head = TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.mutedCol);
     return _Card(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -406,13 +418,13 @@ class _RecentCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
               child: Column(children: [
-                const Icon(Icons.inbox_outlined, size: 36, color: AppColors.muted),
+                Icon(Icons.inbox_outlined, size: 36, color: context.mutedCol),
                 const SizedBox(height: 8),
                 Text(isCitizen ? 'No complaints yet.' : 'No complaints to show.',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 if (isCitizen) ...[
                   const SizedBox(height: 4),
-                  const Text('File one and it will show up here.', style: TextStyle(color: AppColors.muted)),
+                  Text('File one and it will show up here.', style: TextStyle(color: context.mutedCol)),
                   const SizedBox(height: 12),
                   TextButton(onPressed: () => context.go('/submit-complaint'), child: const Text('Submit a complaint')),
                 ],
@@ -425,13 +437,13 @@ class _RecentCard extends StatelessWidget {
             child: SizedBox(
               width: 520,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Row(children: [
+                Row(children: [
                   Expanded(flex: 3, child: Text('Date', style: head)),
                   Expanded(flex: 4, child: Text('Category', style: head)),
                   Expanded(flex: 3, child: Text('Priority', style: head)),
                   Expanded(flex: 3, child: Text('Status', style: head)),
                 ]),
-                const Divider(color: AppColors.line, height: 18),
+                Divider(color: context.borderCol, height: 18),
                 for (final c in complaints) ...[
                   InkWell(
                     onTap: () => context.go('/complaints/${c.id}'),
@@ -452,7 +464,7 @@ class _RecentCard extends StatelessWidget {
                       ]),
                     ),
                   ),
-                  const Divider(color: AppColors.line, height: 14),
+                  Divider(color: context.borderCol, height: 14),
                 ],
               ]),
             ),
@@ -467,24 +479,26 @@ class _CategoryCard extends StatelessWidget {
   const _CategoryCard({required this.shares});
   final List<CategoryShare> shares;
 
-  static const _colors = [AppColors.navy, Color(0xFFEF9F1A), AppColors.forest, AppColors.seal];
+  static const _lightColors = [AppColors.navy, Color(0xFFEF9F1A), AppColors.forest, AppColors.seal];
+  static const _darkColors = [Color(0xFF60A5FA), Color(0xFFFBBF24), Color(0xFF4ADE80), Color(0xFF38BDF8)];
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.isDark ? _darkColors : _lightColors;
     return _Card(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Complaints in Category', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         const SizedBox(height: 16),
         if (shares.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: Text('Categories appear after the first complaint.', style: TextStyle(color: AppColors.muted))),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: Text('Categories appear after the first complaint.', style: TextStyle(color: context.mutedCol))),
           )
         else
           for (var i = 0; i < shares.length; i++) ...[
             Row(children: [
               Expanded(child: Text(shares[i].name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-              Text('${shares[i].percent}%', style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              Text('${shares[i].percent}%', style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
             ]),
             const SizedBox(height: 6),
             ClipRRect(
@@ -492,8 +506,8 @@ class _CategoryCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: shares[i].percent / 100,
                 minHeight: 8,
-                backgroundColor: AppColors.line,
-                color: _colors[i % _colors.length],
+                backgroundColor: context.borderCol,
+                color: palette[i % palette.length],
               ),
             ),
             const SizedBox(height: 16),

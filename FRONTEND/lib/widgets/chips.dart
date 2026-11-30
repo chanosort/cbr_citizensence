@@ -18,6 +18,13 @@ extension PriorityUi on Priority {
         Priority.critical => AppColors.star,
       };
 
+  Color adaptiveColor(bool isDark) => switch (this) {
+        Priority.low => isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+        Priority.medium => isDark ? const Color(0xFFFACC15) : const Color(0xFF9A6700),
+        Priority.high => isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C),
+        Priority.critical => isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+      };
+
   int get level => index + 1;
 
   String get blurb => switch (this) {
@@ -35,13 +42,13 @@ class PriorityChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = priority.color;
+    final c = priority.adaptiveColor(context.isDark);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.12),
+        color: c.withValues(alpha: context.isDark ? 0.16 : 0.12),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.withValues(alpha: 0.45)),
+        border: Border.all(color: c.withValues(alpha: 0.5)),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
@@ -60,8 +67,9 @@ class PriorityMeter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDark;
     final level = priority?.level ?? 0;
-    final color = priority?.color ?? AppColors.line;
+    final color = priority?.adaptiveColor(isDark) ?? context.borderCol;
     return Column(children: [
       Row(
         children: List.generate(4, (i) {
@@ -70,7 +78,7 @@ class PriorityMeter extends StatelessWidget {
               height: 10,
               margin: EdgeInsets.only(right: i == 3 ? 0 : 4),
               decoration: BoxDecoration(
-                color: i < level ? color : AppColors.line,
+                color: i < level ? color : context.borderCol,
                 borderRadius: BorderRadius.circular(6),
               ),
             ),
@@ -84,7 +92,7 @@ class PriorityMeter extends StatelessWidget {
             .map((p) => Text(p.label,
                 style: TextStyle(
                   fontSize: 11,
-                  color: p == priority ? p.color : AppColors.muted,
+                  color: p == priority ? p.adaptiveColor(isDark) : context.mutedCol,
                   fontWeight: p == priority ? FontWeight.w800 : FontWeight.w500,
                 )))
             .toList(),
@@ -99,34 +107,35 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDark;
     final Color c;
     final bool filled;
     switch (status) {
       case ComplaintStatus.submitted:
       case ComplaintStatus.received:
-        c = AppColors.seal;
+        c = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1);
         filled = false;
       case ComplaintStatus.reviewed:
-        c = const Color(0xFF1976D2);
+        c = isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8);
         filled = false;
       case ComplaintStatus.inProgress:
-        c = const Color(0xFFEF7D1A);
+        c = isDark ? const Color(0xFFFB923C) : const Color(0xFFC2410C);
         filled = false;
       case ComplaintStatus.resolved:
       case ComplaintStatus.closed:
-        c = AppColors.forest;
+        c = const Color(0xFF15803D);
         filled = true;
       case ComplaintStatus.flagged:
-        c = const Color(0xFFD32F2F);
+        c = const Color(0xFFC62828);
         filled = true;
       case ComplaintStatus.needsReview:
-        c = const Color(0xFFEF6C00);
+        c = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
         filled = false;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: filled ? c : Colors.transparent,
+        color: filled ? c : c.withValues(alpha: isDark ? 0.14 : 0.06),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: c, width: 1.2),
       ),
@@ -141,19 +150,20 @@ class StatusChip extends StatelessWidget {
 
 /// Horizontal bars for report breakdowns.
 class BarList extends StatelessWidget {
-  const BarList({super.key, required this.items, this.color = AppColors.navy});
+  const BarList({super.key, required this.items, this.color});
   final List<(String, int, Color?)> items;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Text('No data for these filters.', style: TextStyle(color: AppColors.muted)),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text('No data for these filters.', style: TextStyle(color: context.mutedCol)),
       );
     }
     final peak = items.map((e) => e.$2).fold<int>(1, (a, b) => b > a ? b : a);
+    final barFallback = color ?? context.accentCol;
     return Column(children: [
       for (final it in items)
         Padding(
@@ -161,7 +171,7 @@ class BarList extends StatelessWidget {
           child: Column(children: [
             Row(children: [
               Expanded(child: Text(it.$1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-              Text('${it.$2}', style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)),
+              Text('${it.$2}', style: TextStyle(color: context.mutedCol, fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 5),
             ClipRRect(
@@ -169,8 +179,8 @@ class BarList extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: it.$2 / peak,
                 minHeight: 8,
-                backgroundColor: AppColors.line,
-                color: it.$3 ?? color,
+                backgroundColor: context.borderCol,
+                color: it.$3 ?? barFallback,
               ),
             ),
           ]),

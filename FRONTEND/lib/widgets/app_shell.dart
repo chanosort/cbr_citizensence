@@ -346,25 +346,25 @@ Future<void> showNotificationsDialog(BuildContext context) async {
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: ctx.cardBg,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.notifications_active_rounded, color: AppColors.navy, size: 22),
-          SizedBox(width: 8),
-          Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
+          Icon(Icons.notifications_active_rounded, color: ctx.accentCol, size: 22),
+          const SizedBox(width: 8),
+          const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
       content: SizedBox(
         width: 420,
         child: items.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Row(
                   children: [
-                    Icon(Icons.check_circle_outline, color: AppColors.muted, size: 20),
-                    SizedBox(width: 8),
-                    Text('No new notifications.', style: TextStyle(color: AppColors.muted)),
+                    Icon(Icons.check_circle_outline, color: ctx.mutedCol, size: 20),
+                    const SizedBox(width: 8),
+                    Text('No new notifications.', style: TextStyle(color: ctx.mutedCol)),
                   ],
                 ),
               )
@@ -403,7 +403,7 @@ class _NoticeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isStatus = notice.text.contains('resolved') || notice.text.contains('processed') || notice.text.contains('received') || notice.text.contains('closed');
     final icon = isStatus ? Icons.update_rounded : Icons.assignment_add;
-    final color = isStatus ? AppColors.forest : AppColors.navy;
+    final color = isStatus ? AppColors.forest : context.accentCol;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -424,12 +424,12 @@ class _NoticeRow extends StatelessWidget {
                 children: [
                   Text(notice.text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
-                  Text(fmtDate(notice.at), style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                  Text(fmtDate(notice.at), style: TextStyle(fontSize: 11.5, color: context.mutedCol)),
                 ],
               ),
             ),
             if (onTap != null)
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 18),
+              Icon(Icons.chevron_right_rounded, color: context.mutedCol, size: 18),
           ],
         ),
       ),

@@ -67,7 +67,7 @@ class _FlaggedComplaintsScreenState extends State<FlaggedComplaintsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: ctx.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Approve flag & close?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         content: Column(
@@ -123,7 +123,7 @@ class _FlaggedComplaintsScreenState extends State<FlaggedComplaintsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: ctx.cardBg,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Text('Reject flag & route to offices', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
           content: SingleChildScrollView(
@@ -269,7 +269,7 @@ class _FlaggedComplaintsScreenState extends State<FlaggedComplaintsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.error_outline_rounded, size: 42, color: AppColors.muted),
+            Icon(Icons.error_outline_rounded, size: 42, color: context.mutedCol),
             const SizedBox(height: 10),
             Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
@@ -295,9 +295,9 @@ class _FlaggedComplaintsScreenState extends State<FlaggedComplaintsScreen> {
             IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
           ]),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Review complaints flagged as prohibited/spam or low-confidence before routing them to offices.',
-            style: TextStyle(color: AppColors.muted, fontSize: 13.5),
+            style: TextStyle(color: context.mutedCol, fontSize: 13.5),
           ),
           if (_banner != null) ...[
             const SizedBox(height: 12),
@@ -325,16 +325,16 @@ class _FlaggedComplaintsScreenState extends State<FlaggedComplaintsScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(32),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.cardBg,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.line),
+                border: Border.all(color: context.borderCol),
               ),
-              child: const Column(children: [
-                Icon(Icons.verified_outlined, size: 42, color: AppColors.forest),
-                SizedBox(height: 10),
-                Text('No flagged or pending-review complaints', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                SizedBox(height: 4),
-                Text('All incoming complaints are currently cleared or routed.', style: TextStyle(color: AppColors.muted)),
+              child: Column(children: [
+                const Icon(Icons.verified_outlined, size: 42, color: AppColors.forest),
+                const SizedBox(height: 10),
+                const Text('No flagged or pending-review complaints', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 4),
+                Text('All incoming complaints are currently cleared or routed.', style: TextStyle(color: context.mutedCol)),
               ]),
             )
           else
@@ -383,9 +383,9 @@ class _FlaggedCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(
@@ -394,10 +394,10 @@ class _FlaggedCard extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             StatusChip(chipStatus),
-            Text('#${item.id}', style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700, fontSize: 12.5)),
-            Text('· ${fmtDate(item.createdAt)}', style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+            Text('#${item.id}', style: TextStyle(color: context.mutedCol, fontWeight: FontWeight.w700, fontSize: 12.5)),
+            Text('· ${fmtDate(item.createdAt)}', style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
             if (item.citizenName.isNotEmpty)
-              Text('· By ${item.citizenName}', style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+              Text('· By ${item.citizenName}', style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
           ],
         ),
         const SizedBox(height: 10),
@@ -405,7 +405,7 @@ class _FlaggedCard extends StatelessWidget {
           onTap: onOpen,
           child: Text(
             item.title,
-            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppColors.navy),
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: context.accentCol),
           ),
         ),
         const SizedBox(height: 6),
@@ -421,13 +421,17 @@ class _FlaggedCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFFD32F2F).withValues(alpha: 0.06),
+              color: const Color(0xFFD32F2F).withValues(alpha: context.isDark ? 0.16 : 0.06),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFD32F2F).withValues(alpha: 0.25)),
+              border: Border.all(color: const Color(0xFFD32F2F).withValues(alpha: 0.35)),
             ),
             child: Text(
               'Flag reason: ${item.flagReason!.trim()}',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFB71C1C)),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: context.isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB71C1C),
+              ),
             ),
           ),
         ],

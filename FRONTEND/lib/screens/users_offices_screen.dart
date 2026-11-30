@@ -150,22 +150,22 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
         ]),
         const SizedBox(height: 14),
         if (list.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: Text('No users match.', style: TextStyle(color: AppColors.muted))),
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Center(child: Text('No users match.', style: TextStyle(color: context.mutedCol))),
           ),
         for (final u in list)
           Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardBg,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.borderCol),
             ),
             child: Row(children: [
               CircleAvatar(
-                backgroundColor: u.active ? AppColors.navy : AppColors.muted,
+                backgroundColor: u.active ? AppColors.navy : context.mutedCol,
                 child: Text(AppUser(id: u.id, name: u.name, email: u.email, role: u.role).initials,
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
               ),
@@ -173,13 +173,13 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(u.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text(u.email, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                  Text(u.email, style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
                   const SizedBox(height: 4),
                   Text(
                     u.role == UserRole.staff && u.officeId != null
                         ? '${u.role.label} · ${officeById(u.officeId!).shortName}'
                         : u.role.label,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.navy),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.accentCol),
                   ),
                 ]),
               ),
@@ -188,7 +188,7 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
                   value: u.active,
                   onChanged: u.email == me?.email ? null : (v) => _toggle(u, v),
                 ),
-                Text(u.active ? 'Active' : 'Disabled', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                Text(u.active ? 'Active' : 'Disabled', style: TextStyle(fontSize: 11, color: context.mutedCol)),
               ]),
             ]),
           ),
@@ -247,7 +247,7 @@ class _OfficesTabState extends State<_OfficesTab> with AutomaticKeepAliveClientM
     Widget stat(String label, int v, Color c) => Expanded(
           child: Column(children: [
             Text('$v', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: c)),
-            Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+            Text(label, style: TextStyle(fontSize: 11.5, color: context.mutedCol)),
           ]),
         );
 
@@ -259,15 +259,15 @@ class _OfficesTabState extends State<_OfficesTab> with AutomaticKeepAliveClientM
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardBg,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.borderCol),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(o.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
               const SizedBox(height: 12),
               Row(children: [
-                stat('Staff accounts', o.staffCount, AppColors.navy),
+                stat('Staff accounts', o.staffCount, context.accentCol),
                 stat('Open complaints', o.openCount, const Color(0xFFEF9F1A)),
                 stat('All complaints', o.totalCount, AppColors.forest),
               ]),
