@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+﻿import 'dart:typed_data';
 
 import '../core/constants.dart';
 
@@ -106,14 +106,19 @@ ComplaintStatus statusFrom(String? s) => ComplaintStatus.values.firstWhere(
 
 /// Legal status transitions (used by EP-07; the server enforces them too with 409).
 List<ComplaintStatus> allowedNext(ComplaintStatus s) => switch (s) {
-      ComplaintStatus.submitted => const [ComplaintStatus.received, ComplaintStatus.reviewed, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
-      ComplaintStatus.received => const [ComplaintStatus.reviewed, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
-      ComplaintStatus.reviewed => const [ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
-      ComplaintStatus.inProgress => const [ComplaintStatus.reviewed, ComplaintStatus.resolved, ComplaintStatus.closed],
+      // submitted: staff must receive first; cannot skip to closed
+      ComplaintStatus.submitted => const [ComplaintStatus.received],
+      // received: reviewed (multi-office gate) or directly in-progress
+      ComplaintStatus.received => const [ComplaintStatus.reviewed, ComplaintStatus.inProgress],
+      // reviewed: multi-office gate passed — in-progress or resolve
+      ComplaintStatus.reviewed => const [ComplaintStatus.inProgress, ComplaintStatus.resolved],
+      // inProgress: can only be resolved
+      ComplaintStatus.inProgress => const [ComplaintStatus.resolved],
+      // resolved: close or re-open
       ComplaintStatus.resolved => const [ComplaintStatus.closed, ComplaintStatus.inProgress],
       ComplaintStatus.closed => const <ComplaintStatus>[],
-      ComplaintStatus.flagged => const [ComplaintStatus.closed, ComplaintStatus.submitted],
-      ComplaintStatus.needsReview => const [ComplaintStatus.received, ComplaintStatus.reviewed, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
+      ComplaintStatus.flagged => const [ComplaintStatus.received, ComplaintStatus.submitted],
+      ComplaintStatus.needsReview => const [ComplaintStatus.received, ComplaintStatus.reviewed, ComplaintStatus.inProgress],
     };
 
 /// Result of the NLP/ML component: category, sentiment, priority.
