@@ -95,7 +95,7 @@ abstract class ApiService {
   /// citizen: own (EP-04), staff: office (EP-06), admin: all.
   Future<List<Complaint>> listComplaints(UserRole role);
   Future<ComplaintDetail> getComplaint(int id); // EP-05
-  Future<void> updateStatus({required int id, required ComplaintStatus status, String? message}); // EP-07
+  Future<ComplaintStatus> updateStatus({required int id, required ComplaintStatus status, String? message}); // EP-07
 
   Future<DashboardData> dashboard();
   Future<ReportData> report(ReportFilter filter); // EP-08
@@ -421,12 +421,14 @@ class HttpApiService implements ApiService {
       ComplaintDetail.fromJson(await _get('/api/complaints/$id'));
 
   @override
-  Future<void> updateStatus(
+  Future<ComplaintStatus> updateStatus(
       {required int id, required ComplaintStatus status, String? message}) async {
-    await _patch('/api/complaints/$id/status', {
+    final res = await _patch('/api/complaints/$id/status', {
       'status': status.apiName,
       if (message != null && message.trim().isNotEmpty) 'response_message': message.trim(),
     });
+    final actual = res['status'] as String?;
+    return actual != null ? statusFrom(actual) : status;
   }
 
   /// NEW: GET /api/dashboard/summary
@@ -1138,7 +1140,7 @@ class MockApiService implements ApiService {
   }
 
   @override
-  Future<void> updateStatus(
+  Future<ComplaintStatus> updateStatus(
       {required int id, required ComplaintStatus status, String? message}) async {
     await _lag(700);
     final me = _need();
@@ -1160,6 +1162,7 @@ class MockApiService implements ApiService {
     final now = DateTime.now();
     _history[id]!.add(HistoryEntry(status, msg.isEmpty ? 'Status changed to ${status.label}.' : msg, me.name, now));
     if (msg.isNotEmpty) _responses[id]!.add(ResponseEntry(msg, me.name, now));
+    return status;
   }
 
   @override

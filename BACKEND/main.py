@@ -302,19 +302,20 @@ def _push_notification(db: Session, user_id: int, complaint_id: int, notif_type:
 def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'User'):
     """
     When a citizen submits a complaint:
-     - Notify all admins
-     - Notify all staff of the target office (and co-offices)
+     - Notify all admins (normal complaints show submitter name)
+     - Notify all staff of the target office and co-offices (masked as Anonymous Citizen)
     """
     try:
         label = complaint.title[:60]
-        text = f"New complaint: \"{label}\" submitted by {submitter.name}."
+        admin_text = f"New complaint: \"{label}\" submitted by {submitter.name}."
+        staff_text = f"New complaint: \"{label}\" submitted by Anonymous Citizen."
 
         # All admins
         admins = list(db.scalars(select(User).where(User.role == 'admin', User.active == True)))
         for a in admins:
-            _push_notification(db, a.id, complaint.id, 'new_complaint', text)
+            _push_notification(db, a.id, complaint.id, 'new_complaint', admin_text)
 
-        # Staff of primary office
+        # Staff of primary office and co-offices
         office_ids = {complaint.office_id}
         co_ids_raw = (complaint.co_office_ids or '').split(',')
         for x in co_ids_raw:
@@ -326,7 +327,7 @@ def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'Us
             select(User).where(User.role == 'staff', User.active == True, User.office_id.in_(office_ids))
         ))
         for s in staff_list:
-            _push_notification(db, s.id, complaint.id, 'new_complaint', text)
+            _push_notification(db, s.id, complaint.id, 'new_complaint', staff_text)
 
         db.commit()
     except Exception as e:
@@ -334,12 +335,13 @@ def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'Us
 
 def _notify_status_change(db: Session, complaint: 'ComplaintRow', new_status: str, changed_by: 'User'):
     """
-    When a complaint status changes to in_progress or resolved:
+    When a complaint's overall status changes:
      - Notify the citizen who submitted it
     """
     try:
         status_labels = {
             'received': 'has been received',
+            'reviewed': 'has been reviewed',
             'in_progress': 'is now being processed',
             'resolved': 'has been resolved',
             'closed': 'has been closed',
@@ -601,70 +603,42 @@ def require_role(user: User, *roles):
     if user.role not in roles:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'You are not authorized for this action.', 'details': {}})
 
-# ─── Email (SMTP) ─────────────────────────────────────────────────────────────
+# ─── Email (Brevo HTTPS API only; Render free tier blocks outbound SMTP) ─────
 
 def _send_email(to: str, subject: str, body: str):
-    """Send a plain-text email via Brevo HTTP API (if BREVO_API_KEY is set) or SMTP.
-    If neither is configured or placeholder values are used, prints OTP to console.
+    """Send a plain-text email via Brevo HTTPS API (BREVO_API_KEY).
+    Never uses smtplib because Render free tier blocks outbound SMTP ports.
     """
-    if BREVO_API_KEY:
-        try:
-            import urllib.request
-            from email.utils import parseaddr
-            sender_name, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER or 'noreply@citizensense.ph')
-            if not sender_email:
-                sender_email = 'noreply@citizensense.ph'
-            payload = json.dumps({
-                'sender': {'name': sender_name or 'CBR CitizenSense', 'email': sender_email},
-                'to': [{'email': to}],
-                'subject': subject,
-                'textContent': body,
-            }).encode('utf-8')
-            req = urllib.request.Request(
-                'https://api.brevo.com/v3/smtp/email',
-                data=payload,
-                headers={
-                    'accept': 'application/json',
-                    'api-key': BREVO_API_KEY,
-                    'content-type': 'application/json',
-                },
-                method='POST',
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                print(f'[BREVO API] Email sent to {to} (status {resp.status})')
-                return
-        except Exception as e:
-            print(f'\n[BREVO API ERROR] Could not send email via Brevo API ({e}). Trying SMTP fallback...')
-
-    is_placeholder = (
-        not SMTP_USER 
-        or not SMTP_PASS 
-        or 'your_gmail' in SMTP_USER.lower() 
-        or 'your_gmail' in SMTP_PASS.lower()
-    )
-    if is_placeholder:
-        print('\n' + '=' * 60)
-        print(f' [DEV EMAIL OTP] Delivered to: {to}')
-        print(f' Subject: {subject}')
-        print('-' * 60)
-        print(body.strip())
-        print('=' * 60 + '\n')
+    if not BREVO_API_KEY:
+        print(f'\n[EMAIL ERROR] BREVO_API_KEY is not configured; cannot send email to {to} (subject: {subject}).')
         return
 
     try:
-        import smtplib
-        from email.mime.text import MIMEText
-        msg = MIMEText(body)
-        msg['Subject'] = subject
-        msg['From'] = APP_EMAIL_FROM or SMTP_USER
-        msg['To'] = to
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as s:
-            s.starttls()
-            s.login(SMTP_USER, SMTP_PASS)
-            s.sendmail(msg['From'], [to], msg.as_string())
+        import urllib.request
+        from email.utils import parseaddr
+        sender_name, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER or 'noreply@citizensense.ph')
+        if not sender_email:
+            sender_email = 'noreply@citizensense.ph'
+        payload = json.dumps({
+            'sender': {'name': sender_name or 'CBR CitizenSense', 'email': sender_email},
+            'to': [{'email': to}],
+            'subject': subject,
+            'textContent': body,
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            'https://api.brevo.com/v3/smtp/email',
+            data=payload,
+            headers={
+                'accept': 'application/json',
+                'api-key': BREVO_API_KEY,
+                'content-type': 'application/json',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(f'[BREVO API] Email sent to {to} (status {resp.status})')
     except Exception as e:
-        print(f'\n[SMTP ERROR] Could not send email via SMTP ({e}).')
-        print(f'Fallback OTP printed to console for: {to}\n{body}\n')
+        print(f'\n[EMAIL ERROR] Could not send email via Brevo HTTPS API to {to}: {e}')
 
 def _send_email_async(to: str, subject: str, body: str):
     """Send email in a background thread so API responses never block on SMTP/API I/O."""
@@ -1813,28 +1787,27 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
     if user.role == 'staff' and c.office_id != user.office_id and user.office_id not in co_ids:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Complaint belongs to another office.', 'details': {}})
     legal = {
-        'submitted': ['received', 'in_progress', 'closed'],
-        'needs_review': ['received', 'in_progress', 'resolved', 'closed'],
+        'submitted': ['received', 'reviewed', 'in_progress', 'resolved', 'closed'],
+        'needs_review': ['received', 'reviewed', 'in_progress', 'resolved', 'closed'],
         'flagged': ['closed', 'submitted'],
-        'received': ['in_progress', 'resolved', 'closed'],
-        'in_progress': ['resolved', 'closed'],
+        'received': ['reviewed', 'in_progress', 'resolved', 'closed'],
+        'reviewed': ['in_progress', 'resolved', 'closed'],
+        'in_progress': ['reviewed', 'resolved', 'closed'],
         'resolved': ['closed', 'in_progress'],
         'closed': [],
     }
     if data.status not in legal.get(c.status, []): raise HTTPException(409, detail={'code': 'INVALID_TRANSITION', 'message': 'This status change is not allowed.', 'details': {}})
-    status_map = {'submitted': 1, 'received': 1, 'needs_review': 1, 'flagged': 1, 'in_progress': 2, 'resolved': 3, 'closed': 4}
+    status_map = {'submitted': 1, 'received': 1, 'needs_review': 1, 'flagged': 1, 'reviewed': 2, 'in_progress': 2, 'resolved': 3, 'closed': 4}
     old_status = c.status
     target_oid = user.office_id if user.role == 'staff' and user.office_id else (c.office_id or 1)
-    if data.status == 'resolved':
-        all_done, _, _ = record_office_response(
+    if data.status in ('resolved', 'reviewed'):
+        record_office_response(
             db, ComplaintOffice, ComplaintResponse, c,
             office_id=target_oid, staff_id=user.id,
-            message=data.response_message or 'Marked resolved by office.',
-            mark_office_resolved=True,
+            message=data.response_message or f'Marked {data.status} by office.',
+            mark_office_resolved=(data.status == 'resolved'),
+            target_office_status=data.status,
         )
-        if not all_done:
-            c.status = 'in_progress'
-            c.status_id = 2
     else:
         c.status = data.status
         c.status_id = status_map.get(data.status, c.status_id)
@@ -1846,13 +1819,14 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
                 office_id=target_oid, staff_id=user.id,
                 message=data.response_message.strip(),
                 mark_office_resolved=False,
+                preserve_overall_status=True,
             )
     db.commit()
-    # ── Notify the citizen that their complaint status changed ──
-    if c.status in ('received', 'in_progress', 'resolved', 'closed'):
+    # ── Notify the citizen only when the overall status actually changed ──
+    if c.status != old_status and c.status in ('received', 'reviewed', 'in_progress', 'resolved', 'closed'):
         _notify_status_change(db, c, c.status, user)
-    _log_activity(db, user, 'update_status', f'{user.name} ({user.role}) changed complaint #{c.id} from {old_status} to {data.status}.', 'complaint', c.id)
-    return ok({'message': 'Status updated.'})
+    _log_activity(db, user, 'update_status', f'{user.name} ({user.role}) requested {data.status} on complaint #{c.id} (overall: {old_status} -> {c.status}).', 'complaint', c.id)
+    return ok({'message': 'Status updated.', 'status': c.status})
 
 # ─── Dashboard ────────────────────────────────────────────────────────────────
 
