@@ -186,6 +186,7 @@ def build_review_router(
         else:
             target_office = data.office_id or (c.office_id or next(iter(assigned_ids), 1))
 
+        old_status = c.status
         all_resolved, resolved_cnt, total_cnt = record_office_response(
             db,
             ComplaintOffice,
@@ -196,7 +197,8 @@ def build_review_router(
             message=data.message,
             mark_office_resolved=data.resolved,
         )
-        notify_status_change(db, c, c.status, user)
+        if c.status != old_status:
+            notify_status_change(db, c, c.status, user)
         log_activity(
             db,
             user,
@@ -208,7 +210,7 @@ def build_review_router(
         out = OfficeResponseOut(
             complaint_id=c.id,
             office_id=target_office,
-            complaint_status=c.status or 'in_progress',
+            complaint_status=c.status or old_status or 'submitted',
             all_offices_resolved=all_resolved,
             resolved_count=resolved_cnt,
             total_offices=total_cnt,

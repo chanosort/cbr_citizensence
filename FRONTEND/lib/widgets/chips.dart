@@ -106,6 +106,9 @@ class StatusChip extends StatelessWidget {
       case ComplaintStatus.received:
         c = AppColors.seal;
         filled = false;
+      case ComplaintStatus.reviewed:
+        c = const Color(0xFF1976D2);
+        filled = false;
       case ComplaintStatus.inProgress:
         c = const Color(0xFFEF7D1A);
         filled = false;

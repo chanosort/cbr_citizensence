@@ -1,4 +1,4 @@
-import os, re, base64, hashlib, hmac, json, secrets, time, random, mimetypes
+import os, re, io, base64, hashlib, hmac, json, secrets, time, random, mimetypes
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -7,9 +7,9 @@ import bcrypt
 import jwt
 from fastapi import FastAPI, Depends, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, select, func
+from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, select, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
 try:
@@ -199,6 +199,16 @@ class SecurityQuestion(Base):
     answer_hash: Mapped[str] = mapped_column(String(256))
     position: Mapped[int] = mapped_column(Integer, default=1)
 
+class ComplaintAttachment(Base):
+    __tablename__ = 'complaint_attachments_tbl'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    complaint_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(100))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
 def _rename_tables_to_tbl(db_engine):
     """Rename legacy tables without _tbl suffix so every table ends with _tbl."""
     from sqlalchemy import text, inspect
@@ -302,19 +312,20 @@ def _push_notification(db: Session, user_id: int, complaint_id: int, notif_type:
 def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'User'):
     """
     When a citizen submits a complaint:
-     - Notify all admins
-     - Notify all staff of the target office (and co-offices)
+     - Notify all admins (normal complaints show submitter name)
+     - Notify all staff of the target office and co-offices (masked as Anonymous Citizen)
     """
     try:
         label = complaint.title[:60]
-        text = f"New complaint: \"{label}\" submitted by {submitter.name}."
+        admin_text = f"New complaint: \"{label}\" submitted by {submitter.name}."
+        staff_text = f"New complaint: \"{label}\" submitted by Anonymous Citizen."
 
         # All admins
         admins = list(db.scalars(select(User).where(User.role == 'admin', User.active == True)))
         for a in admins:
-            _push_notification(db, a.id, complaint.id, 'new_complaint', text)
+            _push_notification(db, a.id, complaint.id, 'new_complaint', admin_text)
 
-        # Staff of primary office
+        # Staff of primary office and co-offices
         office_ids = {complaint.office_id}
         co_ids_raw = (complaint.co_office_ids or '').split(',')
         for x in co_ids_raw:
@@ -326,7 +337,7 @@ def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'Us
             select(User).where(User.role == 'staff', User.active == True, User.office_id.in_(office_ids))
         ))
         for s in staff_list:
-            _push_notification(db, s.id, complaint.id, 'new_complaint', text)
+            _push_notification(db, s.id, complaint.id, 'new_complaint', staff_text)
 
         db.commit()
     except Exception as e:
@@ -334,12 +345,13 @@ def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'Us
 
 def _notify_status_change(db: Session, complaint: 'ComplaintRow', new_status: str, changed_by: 'User'):
     """
-    When a complaint status changes to in_progress or resolved:
+    When a complaint's overall status changes:
      - Notify the citizen who submitted it
     """
     try:
         status_labels = {
             'received': 'has been received',
+            'reviewed': 'has been reviewed',
             'in_progress': 'is now being processed',
             'resolved': 'has been resolved',
             'closed': 'has been closed',
@@ -601,70 +613,42 @@ def require_role(user: User, *roles):
     if user.role not in roles:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'You are not authorized for this action.', 'details': {}})
 
-# ─── Email (SMTP) ─────────────────────────────────────────────────────────────
+# ─── Email (Brevo HTTPS API only; Render free tier blocks outbound SMTP) ─────
 
 def _send_email(to: str, subject: str, body: str):
-    """Send a plain-text email via Brevo HTTP API (if BREVO_API_KEY is set) or SMTP.
-    If neither is configured or placeholder values are used, prints OTP to console.
+    """Send a plain-text email via Brevo HTTPS API (BREVO_API_KEY).
+    Never uses smtplib because Render free tier blocks outbound SMTP ports.
     """
-    if BREVO_API_KEY:
-        try:
-            import urllib.request
-            from email.utils import parseaddr
-            sender_name, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER or 'noreply@citizensense.ph')
-            if not sender_email:
-                sender_email = 'noreply@citizensense.ph'
-            payload = json.dumps({
-                'sender': {'name': sender_name or 'CBR CitizenSense', 'email': sender_email},
-                'to': [{'email': to}],
-                'subject': subject,
-                'textContent': body,
-            }).encode('utf-8')
-            req = urllib.request.Request(
-                'https://api.brevo.com/v3/smtp/email',
-                data=payload,
-                headers={
-                    'accept': 'application/json',
-                    'api-key': BREVO_API_KEY,
-                    'content-type': 'application/json',
-                },
-                method='POST',
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                print(f'[BREVO API] Email sent to {to} (status {resp.status})')
-                return
-        except Exception as e:
-            print(f'\n[BREVO API ERROR] Could not send email via Brevo API ({e}). Trying SMTP fallback...')
-
-    is_placeholder = (
-        not SMTP_USER 
-        or not SMTP_PASS 
-        or 'your_gmail' in SMTP_USER.lower() 
-        or 'your_gmail' in SMTP_PASS.lower()
-    )
-    if is_placeholder:
-        print('\n' + '=' * 60)
-        print(f' [DEV EMAIL OTP] Delivered to: {to}')
-        print(f' Subject: {subject}')
-        print('-' * 60)
-        print(body.strip())
-        print('=' * 60 + '\n')
+    if not BREVO_API_KEY:
+        print(f'\n[EMAIL ERROR] BREVO_API_KEY is not configured; cannot send email to {to} (subject: {subject}).')
         return
 
     try:
-        import smtplib
-        from email.mime.text import MIMEText
-        msg = MIMEText(body)
-        msg['Subject'] = subject
-        msg['From'] = APP_EMAIL_FROM or SMTP_USER
-        msg['To'] = to
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as s:
-            s.starttls()
-            s.login(SMTP_USER, SMTP_PASS)
-            s.sendmail(msg['From'], [to], msg.as_string())
+        import urllib.request
+        from email.utils import parseaddr
+        sender_name, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER or 'noreply@citizensense.ph')
+        if not sender_email:
+            sender_email = 'noreply@citizensense.ph'
+        payload = json.dumps({
+            'sender': {'name': sender_name or 'CBR CitizenSense', 'email': sender_email},
+            'to': [{'email': to}],
+            'subject': subject,
+            'textContent': body,
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            'https://api.brevo.com/v3/smtp/email',
+            data=payload,
+            headers={
+                'accept': 'application/json',
+                'api-key': BREVO_API_KEY,
+                'content-type': 'application/json',
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(f'[BREVO API] Email sent to {to} (status {resp.status})')
     except Exception as e:
-        print(f'\n[SMTP ERROR] Could not send email via SMTP ({e}).')
-        print(f'Fallback OTP printed to console for: {to}\n{body}\n')
+        print(f'\n[EMAIL ERROR] Could not send email via Brevo HTTPS API to {to}: {e}')
 
 def _send_email_async(to: str, subject: str, body: str):
     """Send email in a background thread so API responses never block on SMTP/API I/O."""
@@ -1471,11 +1455,72 @@ def classify(data: ClassifyIn, user: User = Depends(current_user)):
 
 # ─── Complaints ───────────────────────────────────────────────────────────────
 
+_MAX_RAW_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB raw limit before compression
+_MAX_DB_ATTACHMENT_BYTES = 2 * 1024 * 1024  # 2 MB stored limit (Neon free-plan friendly)
+_ALLOWED_IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+
+
+def _process_uploaded_attachment(raw_bytes: bytes, filename: str) -> tuple[bytes, str, str]:
+    """
+    Validate and compress/resize uploaded complaint attachments before storing in PostgreSQL BYTEA.
+    Returns (processed_bytes, content_type, safe_filename).
+    """
+    if not raw_bytes:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Uploaded file is empty.'})
+    if len(raw_bytes) > _MAX_RAW_UPLOAD_BYTES:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Uploaded file is too large (max 10 MB).'})
+
+    clean_name = os.path.basename(filename or 'attachment')
+    ext = os.path.splitext(clean_name)[1].lower()
+    if ext == '.pdf':
+        if not raw_bytes.startswith(b'%PDF'):
+            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Invalid PDF file.'})
+        if len(raw_bytes) > _MAX_DB_ATTACHMENT_BYTES:
+            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'PDF exceeds 2 MB limit.'})
+        return raw_bytes, 'application/pdf', clean_name
+
+    if ext not in _ALLOWED_IMAGE_EXTS:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Only JPG, PNG, WebP, GIF, or PDF attachments are allowed.'})
+
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img)
+            if img.mode not in ('RGB', 'L'):
+                img = img.convert('RGB')
+            elif img.mode == 'L':
+                img = img.convert('RGB')
+            img.thumbnail((1280, 1280))
+            out_bytes = b''
+            for quality in (82, 72, 60):
+                buf = io.BytesIO()
+                img.save(buf, format='JPEG', quality=quality, optimize=True)
+                out_bytes = buf.getvalue()
+                if len(out_bytes) <= _MAX_DB_ATTACHMENT_BYTES:
+                    break
+            if len(out_bytes) > _MAX_DB_ATTACHMENT_BYTES:
+                raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Compressed image still exceeds 2 MB limit.'})
+            stem = os.path.splitext(clean_name)[0] or 'image'
+            return out_bytes, 'image/jpeg', f'{stem}.jpg'
+    except HTTPException:
+        raise
+    except ImportError:
+        if len(raw_bytes) > _MAX_DB_ATTACHMENT_BYTES:
+            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Image exceeds 2 MB limit.'})
+        mime, _ = mimetypes.guess_type(clean_name)
+        return raw_bytes, mime or 'image/jpeg', clean_name
+    except Exception:
+        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Invalid or corrupted image file.'})
+
+
 @app.post('/api/complaints')
 async def create_complaint(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_role(user, 'citizen')
     content_type = request.headers.get('content-type', '').lower()
     attachment_filename = None
+    att_payload: Optional[tuple[bytes, str, str]] = None
 
     if 'multipart/form-data' in content_type:
         form = await request.form()
@@ -1491,12 +1536,11 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         file_field = form.get('attachment')
         if file_field and hasattr(file_field, 'filename') and file_field.filename:
             raw_name = os.path.basename(file_field.filename)
-            safe_name = f"{int(time.time())}_{secrets.token_hex(4)}_{raw_name}"
-            save_path = os.path.join(UPLOAD_DIR, safe_name)
             content = await file_field.read()
-            with open(save_path, 'wb') as f:
-                f.write(content)
+            att_bytes, att_mime, processed_name = _process_uploaded_attachment(content, raw_name)
+            safe_name = f"{int(time.time())}_{secrets.token_hex(4)}_{processed_name}"
             attachment_filename = safe_name
+            att_payload = (att_bytes, att_mime, safe_name)
     else:
         try:
             body = await request.json()
@@ -1541,6 +1585,16 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         needs_review=needs_review,
     )
     db.add(c); db.commit(); db.refresh(c)
+    if att_payload is not None:
+        att_bytes, att_mime, att_name = att_payload
+        db.add(ComplaintAttachment(
+            complaint_id=c.id,
+            filename=att_name,
+            content_type=att_mime,
+            data=att_bytes,
+            size_bytes=len(att_bytes),
+        ))
+        db.commit()
     if not is_flagged and not needs_review:
         sync_complaint_offices(db, ComplaintOffice, c.id, all_oids or [primary_oid], initial_status='pending')
         _notify_new_complaint(db, c, user)
@@ -1577,14 +1631,31 @@ def get_complaint_attachment(
 
     # Permission check: Citizen owner, Admin, or Staff of the assigned/co-office
     co_ids = [int(x) for x in (c.co_office_ids or '').split(',') if x.strip().isdigit()]
+    assigned_ids = {a['office_id'] for a in get_assigned_offices(db, ComplaintOffice, c.id)}
+    if c.office_id:
+        assigned_ids.add(c.office_id)
+    assigned_ids.update(co_ids)
     if user.role == 'citizen' and c.citizen_id != user.id:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Not your complaint.'})
-    if user.role == 'staff' and c.office_id != user.office_id and user.office_id not in co_ids:
+    if user.role == 'staff' and (not user.office_id or user.office_id not in assigned_ids):
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Not assigned to your office.'})
 
+    # Serve from PostgreSQL BYTEA storage first (persistent across Render restarts)
+    att = db.scalar(select(ComplaintAttachment).where(ComplaintAttachment.complaint_id == c.id))
+    if att is not None:
+        return Response(
+            content=att.data,
+            media_type=att.content_type or 'application/octet-stream',
+            headers={
+                'Content-Disposition': f'inline; filename="{att.filename}"',
+                'Cache-Control': 'private, max-age=86400',
+            },
+        )
+
+    # Fallback: serve legacy file from disk if it still exists
     file_path = os.path.join(UPLOAD_DIR, c.attachment_name)
     if not os.path.isfile(file_path):
-        raise HTTPException(404, detail={'code': 'NOT_FOUND', 'message': 'File missing from server disk.'})
+        raise HTTPException(404, detail={'code': 'NOT_FOUND', 'message': 'Attachment not found (legacy file may have been lost before database storage migration).'})
 
     mime, _ = mimetypes.guess_type(file_path)
     return FileResponse(file_path, media_type=mime or 'application/octet-stream', filename=c.attachment_name)
@@ -1813,28 +1884,27 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
     if user.role == 'staff' and c.office_id != user.office_id and user.office_id not in co_ids:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Complaint belongs to another office.', 'details': {}})
     legal = {
-        'submitted': ['received', 'in_progress', 'closed'],
-        'needs_review': ['received', 'in_progress', 'resolved', 'closed'],
+        'submitted': ['received', 'reviewed', 'in_progress', 'resolved', 'closed'],
+        'needs_review': ['received', 'reviewed', 'in_progress', 'resolved', 'closed'],
         'flagged': ['closed', 'submitted'],
-        'received': ['in_progress', 'resolved', 'closed'],
-        'in_progress': ['resolved', 'closed'],
+        'received': ['reviewed', 'in_progress', 'resolved', 'closed'],
+        'reviewed': ['in_progress', 'resolved', 'closed'],
+        'in_progress': ['reviewed', 'resolved', 'closed'],
         'resolved': ['closed', 'in_progress'],
         'closed': [],
     }
     if data.status not in legal.get(c.status, []): raise HTTPException(409, detail={'code': 'INVALID_TRANSITION', 'message': 'This status change is not allowed.', 'details': {}})
-    status_map = {'submitted': 1, 'received': 1, 'needs_review': 1, 'flagged': 1, 'in_progress': 2, 'resolved': 3, 'closed': 4}
+    status_map = {'submitted': 1, 'received': 1, 'needs_review': 1, 'flagged': 1, 'reviewed': 2, 'in_progress': 2, 'resolved': 3, 'closed': 4}
     old_status = c.status
     target_oid = user.office_id if user.role == 'staff' and user.office_id else (c.office_id or 1)
-    if data.status == 'resolved':
-        all_done, _, _ = record_office_response(
+    if data.status in ('resolved', 'reviewed'):
+        record_office_response(
             db, ComplaintOffice, ComplaintResponse, c,
             office_id=target_oid, staff_id=user.id,
-            message=data.response_message or 'Marked resolved by office.',
-            mark_office_resolved=True,
+            message=data.response_message or f'Marked {data.status} by office.',
+            mark_office_resolved=(data.status == 'resolved'),
+            target_office_status=data.status,
         )
-        if not all_done:
-            c.status = 'in_progress'
-            c.status_id = 2
     else:
         c.status = data.status
         c.status_id = status_map.get(data.status, c.status_id)
@@ -1846,13 +1916,14 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
                 office_id=target_oid, staff_id=user.id,
                 message=data.response_message.strip(),
                 mark_office_resolved=False,
+                preserve_overall_status=True,
             )
     db.commit()
-    # ── Notify the citizen that their complaint status changed ──
-    if c.status in ('received', 'in_progress', 'resolved', 'closed'):
+    # ── Notify the citizen only when the overall status actually changed ──
+    if c.status != old_status and c.status in ('received', 'reviewed', 'in_progress', 'resolved', 'closed'):
         _notify_status_change(db, c, c.status, user)
-    _log_activity(db, user, 'update_status', f'{user.name} ({user.role}) changed complaint #{c.id} from {old_status} to {data.status}.', 'complaint', c.id)
-    return ok({'message': 'Status updated.'})
+    _log_activity(db, user, 'update_status', f'{user.name} ({user.role}) requested {data.status} on complaint #{c.id} (overall: {old_status} -> {c.status}).', 'complaint', c.id)
+    return ok({'message': 'Status updated.', 'status': c.status})
 
 # ─── Dashboard ────────────────────────────────────────────────────────────────
 
@@ -1917,6 +1988,22 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
 
         mask_citizen = (user.role == 'staff')
         users_cache = {} if mask_citizen else {u.id: u for u in db.scalars(select(User)).all()}
+        if user.role == 'citizen':
+            # Citizen privacy: do not return complaint counts or status/category statistics
+            return ok({
+                'pending': 0,
+                'in_progress': 0,
+                'solved': 0,
+                'pending_delta': 0,
+                'in_progress_delta': 0,
+                'solved_delta': 0,
+                'service_level': 0.0,
+                'service_target': 0,
+                'feedback_rating': 0.0,
+                'chart': {'labels': [], 'pending': [], 'in_progress': []},
+                'recent': [complaint_json(c, db, users_cache=users_cache, mask_citizen=False) for c in rows[:5]],
+                'categories': [],
+            })
         return ok({
             'pending': pending,
             'in_progress': progress,

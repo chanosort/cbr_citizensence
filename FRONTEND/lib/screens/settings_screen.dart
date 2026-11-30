@@ -36,13 +36,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openChangePasswordDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (_) => const _ChangePasswordDialog(),
-    );
-  }
-
   void _openStaffCrudDialog() {
     showDialog<void>(
       context: context,
@@ -227,14 +220,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(color: AppColors.muted, fontSize: 13)),
                     const SizedBox(height: 16),
 
-                    // 1. Change Password Button
+                    // 1. Notifications Button (moved from top nav bell)
                     _SettingsTile(
-                      icon: Icons.lock_reset_rounded,
+                      icon: Icons.notifications_none_rounded,
                       iconColor: AppColors.navy,
-                      title: 'Change Password',
-                      subtitle: 'Update your account password securely',
+                      title: 'Notifications',
+                      subtitle: 'View complaint updates and system alerts',
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: _openChangePasswordDialog,
+                      onTap: () => showNotificationsDialog(context),
                     ),
                     const Divider(height: 18),
 
@@ -346,6 +339,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: const Text('Log out', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
+                const SizedBox(height: 18),
+
+                // ── Change Password Card (bottom of Settings/Profile) ─
+                const _ChangePasswordCard(),
               ]),
             ),
           ),
@@ -407,22 +404,22 @@ class _SettingsTile extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Change Password Dialog
 // ---------------------------------------------------------------------------
-class _ChangePasswordDialog extends StatefulWidget {
-  const _ChangePasswordDialog();
+// Change Password Card (inline bordered card at bottom of Settings)
+// ---------------------------------------------------------------------------
+class _ChangePasswordCard extends StatefulWidget {
+  const _ChangePasswordCard();
 
   @override
-  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+  State<_ChangePasswordCard> createState() => _ChangePasswordCardState();
 }
 
-class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+class _ChangePasswordCardState extends State<_ChangePasswordCard> {
   final _form = GlobalKey<FormState>();
   final _current = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
   bool _saving = false;
-  bool _obscure = true;
   String? _error;
   String? _ok;
 
@@ -469,66 +466,67 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      title: const Row(children: [
-        Icon(Icons.lock_reset_rounded, color: AppColors.navy),
-        SizedBox(width: 8),
-        Expanded(child: Text('Change Password', style: TextStyle(fontWeight: FontWeight.w800))),
-      ]),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_error != null) ...[MessageBanner(message: _error!), const SizedBox(height: 12)],
-                if (_ok != null) ...[MessageBanner(message: _ok!, good: true), const SizedBox(height: 12)],
-                TextFormField(
-                  controller: _current,
-                  obscureText: _obscure,
-                  decoration: const InputDecoration(labelText: 'Current password'),
-                  validator: (v) => (v ?? '').isEmpty ? 'Enter your current password.' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _new,
-                  obscureText: _obscure,
-                  decoration: InputDecoration(
-                    labelText: 'New password',
-                    helperText: kPasswordRuleHint,
-                    helperMaxLines: 3,
-                    errorMaxLines: 3,
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _obscure = !_obscure),
-                    ),
-                  ),
-                  validator: (v) => validatePassword(v, strict: true),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _confirm,
-                  obscureText: _obscure,
-                  decoration: const InputDecoration(labelText: 'Confirm new password', errorMaxLines: 2),
-                  validator: (v) => v != _new.text ? 'Passwords do not match.' : null,
-                ),
-              ],
-            ),
-          ),
-        ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isDark ? const Color(0xFF334155) : AppColors.line),
       ),
-      actions: [
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          runSpacing: 8,
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            const Row(children: [
+              Icon(Icons.lock_reset_rounded, color: AppColors.navy),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Change Password',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            const Text(
+              'Update your account password securely.',
+              style: TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            if (_error != null) ...[MessageBanner(message: _error!), const SizedBox(height: 12)],
+            if (_ok != null) ...[MessageBanner(message: _ok!, good: true), const SizedBox(height: 12)],
+            TextFormField(
+              controller: _current,
+              obscureText: true,
+              autofillHints: const [AutofillHints.password],
+              decoration: const InputDecoration(labelText: 'Current password'),
+              validator: (v) => (v ?? '').isEmpty ? 'Enter your current password.' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _new,
+              obscureText: true,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: const InputDecoration(
+                labelText: 'New password',
+                helperText: kPasswordRuleHint,
+                helperMaxLines: 3,
+                errorMaxLines: 3,
+              ),
+              validator: (v) => validatePassword(v, strict: true),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _confirm,
+              obscureText: true,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: const InputDecoration(labelText: 'Confirm new password', errorMaxLines: 2),
+              validator: (v) => v != _new.text ? 'Passwords do not match.' : null,
+            ),
+            const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _saving ? null : _submit,
               child: _saving
@@ -537,7 +535,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

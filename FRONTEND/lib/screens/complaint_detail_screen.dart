@@ -400,17 +400,22 @@ class _OfficeStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = status == 'resolved';
+    final reviewed = status == 'reviewed';
     final inProgress = status == 'in_progress';
     final Color c = resolved
         ? AppColors.forest
-        : inProgress
-            ? const Color(0xFFEF7D1A)
-            : AppColors.seal;
+        : reviewed
+            ? const Color(0xFF1976D2)
+            : inProgress
+                ? const Color(0xFFEF7D1A)
+                : AppColors.seal;
     final String label = resolved
         ? 'Resolved'
-        : inProgress
-            ? 'In Progress'
-            : 'Pending';
+        : reviewed
+            ? 'Reviewed'
+            : inProgress
+                ? 'In Progress'
+                : 'Pending';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -443,17 +448,22 @@ class _OfficeResponseBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = office.status == 'resolved';
+    final reviewed = office.status == 'reviewed';
     final inProgress = office.status == 'in_progress';
     final Color badgeColor = resolved
         ? AppColors.forest
-        : inProgress
-            ? const Color(0xFFEF7D1A)
-            : AppColors.seal;
+        : reviewed
+            ? const Color(0xFF1976D2)
+            : inProgress
+                ? const Color(0xFFEF7D1A)
+                : AppColors.seal;
     final String statusLabel = resolved
         ? 'Resolved'
-        : inProgress
-            ? 'In Progress'
-            : 'Pending';
+        : reviewed
+            ? 'Reviewed'
+            : inProgress
+                ? 'In Progress'
+                : 'Pending';
 
     return Container(
       width: double.infinity,
@@ -781,6 +791,7 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
       final allResolved = (res['all_offices_resolved'] as bool?) ?? false;
       final resolvedCount = (res['resolved_count'] as num?)?.toInt() ?? 1;
       final totalOffices = (res['total_offices'] as num?)?.toInt() ?? 1;
+      final serverStatus = statusFrom(res['complaint_status'] as String?);
       if (mounted) {
         showDialog<void>(
           context: context,
@@ -791,8 +802,8 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
             title: const Text('Office Response Saved', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             content: Text(
               allResolved
-                  ? 'All assigned offices have responded ($resolvedCount/$totalOffices). The complaint is now Resolved.'
-                  : 'Your office response has been recorded ($resolvedCount/$totalOffices offices resolved). The complaint stays In Progress until all assigned offices respond.',
+                  ? 'All assigned offices have responded ($resolvedCount/$totalOffices). The complaint is now ${serverStatus.label}.'
+                  : 'Your office response has been recorded ($resolvedCount/$totalOffices offices resolved). Overall status remains ${serverStatus.label} until all assigned offices respond.',
               textAlign: TextAlign.center,
               style: const TextStyle(height: 1.5),
             ),
@@ -1156,7 +1167,7 @@ class _UpdateCardState extends State<_UpdateCard> {
       _error = null;
     });
     try {
-      await api.updateStatus(id: widget.d.complaint.id, status: next, message: _msg.text);
+      final actualStatus = await api.updateStatus(id: widget.d.complaint.id, status: next, message: _msg.text);
       if (!mounted) return;
       _msg.clear();
       setState(() {
@@ -1164,7 +1175,8 @@ class _UpdateCardState extends State<_UpdateCard> {
         _next = null;
       });
       widget.onDone();
-      // Show a centered success dialog instead of a bottom snackbar
+      final statusChanged = actualStatus == next;
+      // Show a centered success dialog reflecting the real server status
       if (mounted) {
         showDialog<void>(
           context: context,
@@ -1172,9 +1184,14 @@ class _UpdateCardState extends State<_UpdateCard> {
             backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 56),
-            title: const Text('Status Updated', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            title: Text(
+              statusChanged ? 'Status Updated' : 'Office Update Recorded',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+            ),
             content: Text(
-              'Complaint status has been changed to ${next.label}.\nThe citizen will be notified of this update.',
+              statusChanged
+                  ? 'Complaint status is now ${actualStatus.label}.\nThe citizen will be notified of this update.'
+                  : 'Your office marked this as ${next.label}.\nOverall status remains ${actualStatus.label} until all assigned offices respond.',
               textAlign: TextAlign.center,
               style: const TextStyle(height: 1.5),
             ),

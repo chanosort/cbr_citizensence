@@ -136,10 +136,15 @@ def record_office_response(
     staff_id: Optional[int],
     message: str,
     mark_office_resolved: bool = True,
+    target_office_status: Optional[str] = None,
+    preserve_overall_status: bool = False,
 ) -> tuple[bool, int, int]:
     """
     Record an office's response and update complaint_offices_tbl.
-    Complaint becomes 'resolved' ONLY when all assigned offices have responded.
+    For multi-office complaints (including legacy rows using only office_id /
+    co_office_ids), the overall complaint status transitions to 'reviewed' or
+    'resolved' ONLY when ALL assigned offices have reached that state.
+    Until then, the previous overall complaint.status is preserved.
     Returns (all_resolved, resolved_count, total_offices).
     """
     clean_msg = (message or '').strip()
@@ -156,9 +161,9 @@ def record_office_response(
         select(ComplaintOffice).where(ComplaintOffice.complaint_id == complaint.id)
     ))
     if not office_rows:
-        # Ensure legacy complaint has junction rows before evaluating completion
+        # Ensure legacy complaint (office_id + co_office_ids) has junction rows before evaluating completion
         co_ids = [int(x) for x in (complaint.co_office_ids or '').split(',') if x.strip().isdigit()]
-        all_ids = [complaint.office_id or 1] + [oid for oid in co_ids if oid != complaint.office_id]
+        all_ids = list(dict.fromkeys([complaint.office_id or 1] + co_ids))
         if office_id not in all_ids:
             all_ids.append(office_id)
         for oid in all_ids:
@@ -166,23 +171,30 @@ def record_office_response(
             db.add(row)
             office_rows.append(row)
 
+    new_office_status = target_office_status or ('resolved' if mark_office_resolved else 'in_progress')
     now = datetime.now(timezone.utc)
     for row in office_rows:
         if row.office_id == office_id:
-            row.status = 'resolved' if mark_office_resolved else 'in_progress'
+            row.status = new_office_status
             row.updated_at = now
 
     resolved_count = sum(1 for r in office_rows if r.status in ('resolved', 'closed'))
+    reviewed_count = sum(1 for r in office_rows if r.status in ('reviewed', 'resolved', 'closed'))
     total_offices = len(office_rows)
     all_resolved = total_offices > 0 and resolved_count == total_offices
+    all_reviewed = total_offices > 0 and reviewed_count == total_offices
 
-    if all_resolved:
-        complaint.status = 'resolved'
-        complaint.status_id = 3
-        complaint.date_resolved = now
-    else:
-        complaint.status = 'in_progress'
-        complaint.status_id = 2
+    if not preserve_overall_status:
+        if all_resolved:
+            complaint.status = 'resolved'
+            complaint.status_id = 3
+            complaint.date_resolved = now
+        elif new_office_status == 'reviewed' and all_reviewed:
+            complaint.status = 'reviewed'
+            complaint.status_id = 2
+        elif total_offices == 1 and new_office_status == 'in_progress':
+            complaint.status = 'in_progress'
+            complaint.status_id = 2
 
     db.commit()
     return all_resolved, resolved_count, total_offices

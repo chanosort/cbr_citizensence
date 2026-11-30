@@ -79,12 +79,13 @@ Priority priorityFrom(String? s) => Priority.values.firstWhere(
     (p) => p.name == (s ?? '').toLowerCase(),
     orElse: () => Priority.low);
 
-enum ComplaintStatus { submitted, received, inProgress, resolved, closed, flagged, needsReview }
+enum ComplaintStatus { submitted, received, reviewed, inProgress, resolved, closed, flagged, needsReview }
 
 extension ComplaintStatusX on ComplaintStatus {
   String get label => switch (this) {
         ComplaintStatus.submitted => 'Submitted',
         ComplaintStatus.received => 'Received',
+        ComplaintStatus.reviewed => 'Reviewed',
         ComplaintStatus.inProgress => 'In Progress',
         ComplaintStatus.resolved => 'Resolved',
         ComplaintStatus.closed => 'Closed',
@@ -105,13 +106,14 @@ ComplaintStatus statusFrom(String? s) => ComplaintStatus.values.firstWhere(
 
 /// Legal status transitions (used by EP-07; the server enforces them too with 409).
 List<ComplaintStatus> allowedNext(ComplaintStatus s) => switch (s) {
-      ComplaintStatus.submitted => const [ComplaintStatus.received, ComplaintStatus.inProgress, ComplaintStatus.closed],
-      ComplaintStatus.received => const [ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
-      ComplaintStatus.inProgress => const [ComplaintStatus.resolved, ComplaintStatus.closed],
+      ComplaintStatus.submitted => const [ComplaintStatus.received, ComplaintStatus.reviewed, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
+      ComplaintStatus.received => const [ComplaintStatus.reviewed, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
+      ComplaintStatus.reviewed => const [ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
+      ComplaintStatus.inProgress => const [ComplaintStatus.reviewed, ComplaintStatus.resolved, ComplaintStatus.closed],
       ComplaintStatus.resolved => const [ComplaintStatus.closed, ComplaintStatus.inProgress],
       ComplaintStatus.closed => const <ComplaintStatus>[],
       ComplaintStatus.flagged => const [ComplaintStatus.closed, ComplaintStatus.submitted],
-      ComplaintStatus.needsReview => const [ComplaintStatus.received, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
+      ComplaintStatus.needsReview => const [ComplaintStatus.received, ComplaintStatus.reviewed, ComplaintStatus.inProgress, ComplaintStatus.resolved, ComplaintStatus.closed],
     };
 
 /// Result of the NLP/ML component: category, sentiment, priority.

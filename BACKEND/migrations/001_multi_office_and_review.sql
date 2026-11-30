@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Migration 001: Multi-Office Routing, Flagged Review & Feedback Loop
--- Safe, idempotent, additive-only migration for PostgreSQL (Aiven & Localhost).
+-- Safe, idempotent, additive-only migration for PostgreSQL (Neon & Localhost).
 -- Keeps all existing columns and data intact.
 -- ============================================================================
 
