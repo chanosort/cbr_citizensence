@@ -28,7 +28,10 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-build/
+# Keep build/web committed (Render static-site host serves it from git)
+# Exclude everything else under build/
+build/*
+!build/web/
 .dart_tool/
 coverage/
 
