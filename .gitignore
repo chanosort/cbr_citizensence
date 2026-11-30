@@ -8,3 +8,20 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Flutter build outputs - NEVER commit build artifacts
+FRONTEND/build/
+FRONTEND/.dart_tool/
+
+# Android build artifacts
+FRONTEND/android/app/debug/
+FRONTEND/android/app/profile/
+FRONTEND/android/app/release/
+
+# Database backups
+*.dump
+aivendump
+aiven.dump
+
+# Uploaded files (stored in DB, not disk)
+BACKEND/uploads/

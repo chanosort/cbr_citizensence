@@ -28,8 +28,8 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-FRONTEND/build/*
-!FRONTEND/build/web/
+build/
+.dart_tool/
 coverage/
 
 # Symbolication related
