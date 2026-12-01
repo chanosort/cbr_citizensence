@@ -350,7 +350,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: () {
-                      AppShell.resetAnnouncementsSession();
                       context.read<AuthProvider>().logout();
                     },
                     icon: const Icon(Icons.logout_rounded, size: 18),

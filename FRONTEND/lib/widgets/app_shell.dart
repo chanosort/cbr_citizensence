@@ -8,7 +8,6 @@ import '../models/models.dart';
 import '../core/format.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
-import 'announcement_slideshow.dart';
 import 'seal_logo.dart';
 
 class NavItem {
@@ -58,31 +57,11 @@ class AppShell extends StatefulWidget {
   final String activeLabel;
   final Widget child;
 
-  /// Tracks user IDs that already saw the login announcement popup this session.
-  static final Set<int> _announcedUsers = <int>{};
-
-  static void resetAnnouncementsSession() => _announcedUsers.clear();
-
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final user = context.read<AuthProvider>().user;
-      if (user != null &&
-          user.role == UserRole.citizen &&
-          !AppShell._announcedUsers.contains(user.id)) {
-        AppShell._announcedUsers.add(user.id);
-        showCitizenAnnouncementsDialog(context);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
