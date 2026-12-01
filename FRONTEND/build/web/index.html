@@ -103,22 +103,31 @@
     }
 
     /* Simple mode for refresh / deep links */
-    #cs-loader.cs-simple .cs-ring,
     #cs-loader.cs-simple .cs-title,
     #cs-loader.cs-simple .cs-underline,
     #cs-loader.cs-simple .cs-tag {
       display: none;
     }
     #cs-loader.cs-simple .cs-stage {
-      width: 120px;
-      height: 120px;
+      width: 140px;
+      height: 140px;
+    }
+    #cs-loader.cs-simple .cs-ring {
+      animation: cs-ring-loop 6s linear infinite;
     }
     #cs-loader.cs-simple .cs-layer {
-      width: 100px;
-      height: 100px;
-      animation: none;
+      width: 105px;
+      height: 105px;
       opacity: 1;
-      transform: none;
+      animation: cs-pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes cs-pulse {
+      0%, 100% { transform: scale(0.95); }
+      50%      { transform: scale(1.06); }
+    }
+    @keyframes cs-ring-loop {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
     }
 
     @keyframes cs-c-in {
