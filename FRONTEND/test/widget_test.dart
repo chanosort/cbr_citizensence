@@ -154,7 +154,7 @@ void main() {
     expect(find.text('Log in'), findsOneWidget);
   });
 
-  testWidgets('No announcement pop-up appears after login', (tester) async {
+  testWidgets('No announcement prompt appears when there are no announcements', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);

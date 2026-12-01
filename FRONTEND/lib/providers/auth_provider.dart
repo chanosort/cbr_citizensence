@@ -16,6 +16,7 @@ class AuthProvider extends ChangeNotifier {
   bool busy = false;
   String? error;
   String? sessionNotice;
+  bool _landingAnnouncementsPending = false;
   int loginCooldownSeconds = 0;
   Timer? _cooldownTimer;
 
@@ -68,6 +69,12 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool consumeLandingAnnouncementsPrompt() {
+    final pending = _landingAnnouncementsPending;
+    _landingAnnouncementsPending = false;
+    return pending;
+  }
+
   Future<void> updateUser(AppUser updated) async {
     user = updated;
     notifyListeners();
@@ -112,11 +119,20 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final s = await _api.login(email: email.trim(), password: password);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final pendingKey = _pendingNewAccountKey(s.user.email);
+        if (s.user.role == UserRole.citizen && prefs.getBool(pendingKey) == true) {
+          await prefs.setBool('tour_new_account_${s.user.id}_${s.user.role.name}', true);
+          await prefs.remove(pendingKey);
+        }
+      } catch (_) {}
       _cooldownTimer?.cancel();
       loginCooldownSeconds = 0;
       _api.setToken(s.token);
       await _save(s.token, s.user);
       user = s.user;
+      _landingAnnouncementsPending = s.user.role == UserRole.citizen || s.user.role == UserRole.staff;
       busy = false;
       notifyListeners();
       return true;
@@ -163,6 +179,10 @@ class AuthProvider extends ChangeNotifier {
         password: password,
         securityQuestions: securityQuestions,
       );
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_pendingNewAccountKey(email), true);
+      } catch (_) {}
       busy = false;
       notifyListeners();
       return true;
@@ -175,6 +195,9 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     return false;
   }
+
+  String _pendingNewAccountKey(String email) =>
+      'tour_pending_new_account_${email.trim().toLowerCase()}';
 
   // ── Email verification OTP ───────────────────────────────────────────────
 
@@ -322,6 +345,7 @@ class AuthProvider extends ChangeNotifier {
     _api.setToken(null);
     _clearSaved();
     user = null;
+    _landingAnnouncementsPending = false;
     error = null;
     sessionNotice = notice;
     notifyListeners();

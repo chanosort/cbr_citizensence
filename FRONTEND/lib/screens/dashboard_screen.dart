@@ -9,6 +9,7 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../services/api_service.dart';
 import '../tour/guided_tour.dart';
 import '../tour/tour_steps.dart';
 import '../widgets/app_shell.dart';
@@ -36,12 +37,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _navReportsKey = GlobalKey();
   final _navUsersKey = GlobalKey();
   bool _tourChecked = false;
+  Future<void> _landingAnnouncements = Future<void>.value();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final auth = context.read<AuthProvider>();
+      if (auth.consumeLandingAnnouncementsPrompt()) {
+        _landingAnnouncements = _showLandingAnnouncements();
+      }
       context.read<DashboardProvider>().load();
       if (context.read<AuthProvider>().user?.role == UserRole.citizen) {
         context.read<DashboardProvider>().loadCitizenStats(forceClear: true);
@@ -68,12 +74,101 @@ class _DashboardScreenState extends State<DashboardScreen> {
       TourTargetSpec(step: steps[5], key: _helpKey, align: ContentAlign.bottom),
     ];
 
-    GuidedTourController.startIfNeeded(
-      context,
-      flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
-      specs: specs,
-      force: force,
-    );
+    _landingAnnouncements.then((_) {
+      if (!mounted) return;
+      GuidedTourController.startIfNeeded(
+        context,
+        flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
+        newAccountFlagKey:
+            GuidedTourController.newAccountFlagKey(user.id, user.role),
+        specs: specs,
+        force: force,
+      );
+    });
+  }
+
+  Future<void> _showLandingAnnouncements() async {
+    try {
+      final items = await context.read<ApiService>().publicAnnouncements();
+      if (!mounted || items.isEmpty) return;
+      var page = 0;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final item = items[page];
+            return AlertDialog(
+              title: const Text('City Announcements'),
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.6,
+                ),
+                child: SizedBox(
+                  width: 460,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.category.toUpperCase(),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        item.title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      Flexible(
+                        child: SingleChildScrollView(child: Text(item.content)),
+                      ),
+                      if (items.length > 1) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton.icon(
+                              onPressed: page == 0
+                                  ? null
+                                  : () => setDialogState(() => page--),
+                              icon: const Icon(Icons.chevron_left),
+                              label: const Text('Previous'),
+                            ),
+                            Text('${page + 1} of ${items.length}'),
+                            TextButton.icon(
+                              onPressed: page == items.length - 1
+                                  ? null
+                                  : () => setDialogState(() => page++),
+                              icon: const Icon(Icons.chevron_right),
+                              label: const Text('Next'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Continue'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (_) {
+      // Keep the landing page available if announcements cannot be loaded.
+    }
   }
 
   @override

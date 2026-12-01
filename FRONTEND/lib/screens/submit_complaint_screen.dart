@@ -80,6 +80,8 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
     GuidedTourController.startIfNeeded(
       context,
       flagKey: GuidedTourController.submitFormFlagKey(user.id),
+      newAccountFlagKey:
+          GuidedTourController.newAccountFlagKey(user.id, user.role),
       force: force,
       specs: [
         TourTargetSpec(step: steps[0], key: _descKey, align: ContentAlign.bottom),
