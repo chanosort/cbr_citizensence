@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
@@ -9,6 +10,7 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
+import '../tour/guided_tour.dart';
 import '../widgets/announcement_slideshow.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/auth_layout.dart' show MessageBanner, showCenterPromptDialog;
@@ -325,7 +327,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onTap: () => showTermsDialog(context, showAgree: false),
                     ),
 
-                    // 6. About System Button
+                    // 6. Replay Guided Tour Button
+                    const Divider(height: 18),
+                    _SettingsTile(
+                      icon: Icons.help_outline_rounded,
+                      iconColor: context.accentCol,
+                      title: 'Replay Guided Tour',
+                      subtitle: 'Walk through the main features step by step',
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        await GuidedTourController.resetAllForUser(user.id, user.role);
+                        if (context.mounted) context.go(user.role.home);
+                      },
+                    ),
+
+                    // 7. About System Button
                     const Divider(height: 18),
                     _SettingsTile(
                       icon: Icons.info_outline_rounded,

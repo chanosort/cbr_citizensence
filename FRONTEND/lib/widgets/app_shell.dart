@@ -52,10 +52,20 @@ class AppShell extends StatefulWidget {
     required this.title,
     required this.activeLabel,
     required this.child,
+    this.menuKey,
+    this.helpKey,
+    this.profileKey,
+    this.navKeys = const {},
+    this.onReplayTour,
   });
   final String title;
   final String activeLabel;
   final Widget child;
+  final GlobalKey? menuKey;
+  final GlobalKey? helpKey;
+  final GlobalKey? profileKey;
+  final Map<String, GlobalKey> navKeys;
+  final VoidCallback? onReplayTour;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -78,6 +88,9 @@ class _AppShellState extends State<AppShell> {
           user: user,
           showMenu: !wide,
           allowSearch: widget.activeLabel == user.role.listLabel,
+          menuKey: widget.menuKey,
+          helpKey: widget.helpKey,
+          onReplayTour: widget.onReplayTour,
         ),
         Expanded(child: widget.child),
       ]);
@@ -86,13 +99,24 @@ class _AppShellState extends State<AppShell> {
             ? null
             : Drawer(
                 backgroundColor: AppColors.navy,
-                child: _Sidebar(user: user, activeLabel: widget.activeLabel, inDrawer: true),
+                child: _Sidebar(
+                  user: user,
+                  activeLabel: widget.activeLabel,
+                  inDrawer: true,
+                ),
               ),
         body: wide
             ? Row(children: [
                 SizedBox(
-                    width: 260,
-                    child: _Sidebar(user: user, activeLabel: widget.activeLabel, inDrawer: false)),
+                  width: 260,
+                  child: _Sidebar(
+                    user: user,
+                    activeLabel: widget.activeLabel,
+                    inDrawer: false,
+                    profileKey: widget.profileKey,
+                    navKeys: widget.navKeys,
+                  ),
+                ),
                 Expanded(child: content),
               ])
             : SafeArea(child: content),
@@ -102,10 +126,18 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.user, required this.activeLabel, required this.inDrawer});
+  const _Sidebar({
+    required this.user,
+    required this.activeLabel,
+    required this.inDrawer,
+    this.profileKey,
+    this.navKeys = const {},
+  });
   final AppUser user;
   final String activeLabel;
   final bool inDrawer;
+  final GlobalKey? profileKey;
+  final Map<String, GlobalKey> navKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +183,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
             child: Container(
+              key: profileKey,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.12),
@@ -189,6 +222,7 @@ class _Sidebar extends StatelessWidget {
             child: ListView(children: [
               for (final it in items)
                 _NavTile(
+                  key: navKeys[it.label],
                   icon: it.icon,
                   label: it.label,
                   active: it.label == activeLabel,
@@ -216,7 +250,7 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _NavTile extends StatelessWidget {
-  const _NavTile({required this.icon, required this.label, required this.active, required this.onTap});
+  const _NavTile({super.key, required this.icon, required this.label, required this.active, required this.onTap});
   final IconData icon;
   final String label;
   final bool active;
@@ -260,11 +294,17 @@ class _TopBar extends StatelessWidget {
     required this.user,
     required this.showMenu,
     required this.allowSearch,
+    this.menuKey,
+    this.helpKey,
+    this.onReplayTour,
   });
   final String title;
   final AppUser user;
   final bool showMenu;
   final bool allowSearch;
+  final GlobalKey? menuKey;
+  final GlobalKey? helpKey;
+  final VoidCallback? onReplayTour;
 
   @override
   Widget build(BuildContext context) {
@@ -276,12 +316,13 @@ class _TopBar extends StatelessWidget {
           if (showMenu)
             Builder(
               builder: (ctx) => IconButton(
+                key: menuKey,
                 tooltip: 'Open menu',
                 icon: const Icon(Icons.menu_rounded),
                 onPressed: () => Scaffold.of(ctx).openDrawer(),
               ),
             ),
-          Flexible(
+          Expanded(
             child: Text(
               title,
               overflow: TextOverflow.ellipsis,
@@ -289,7 +330,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           if (showSearch) ...[
-            const SizedBox(width: 28),
+            const SizedBox(width: 20),
             Flexible(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 340),
@@ -304,6 +345,15 @@ class _TopBar extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
+          ],
+          if (onReplayTour != null) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              key: helpKey,
+              tooltip: 'Replay guided tour',
+              icon: const Icon(Icons.help_outline_rounded),
+              onPressed: onReplayTour,
             ),
           ],
         ]),

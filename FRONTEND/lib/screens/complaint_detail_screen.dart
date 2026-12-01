@@ -350,7 +350,7 @@ class _Main extends StatelessWidget {
       const SizedBox(height: 18),
       _Box(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: const [
+          const Row(children: [
             Text('Status history', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             SizedBox(width: 6),
             HelpTip(

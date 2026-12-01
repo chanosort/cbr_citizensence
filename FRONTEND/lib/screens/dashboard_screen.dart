@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart' show ContentAlign;
 
 import '../core/constants.dart';
 import '../core/format.dart';
@@ -8,11 +9,12 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../tour/guided_tour.dart';
+import '../tour/tour_steps.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/charts.dart';
 import '../widgets/chips.dart';
 import '../widgets/help_tip.dart';
-import '../widgets/onboarding_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -22,17 +24,79 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final _menuKey = GlobalKey();
+  final _helpKey = GlobalKey();
+  final _profileKey = GlobalKey();
+  final _submitBtnKey = GlobalKey();
+  final _recentKey = GlobalKey();
+  final _statsKey = GlobalKey();
+  final _trendKey = GlobalKey();
+  final _navMyComplaintsKey = GlobalKey();
+  final _navAssignedKey = GlobalKey();
+  final _navReportsKey = GlobalKey();
+  final _navUsersKey = GlobalKey();
+  bool _tourChecked = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<DashboardProvider>().load();
-      final user = context.read<AuthProvider>().user;
-      if (user?.role == UserRole.citizen) {
-        showCitizenOnboardingIfNeeded(context);
-      }
     });
+  }
+
+  void _startTour({bool force = false}) {
+    if (!mounted) return;
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return;
+    final role = user.role;
+    final steps = TourCopy.dashboardStepsFor(role);
+
+    final List<TourTargetSpec> specs;
+    switch (role) {
+      case UserRole.citizen:
+        specs = [
+          TourTargetSpec(step: steps[0], key: _submitBtnKey, align: ContentAlign.bottom),
+          TourTargetSpec(step: steps[1], key: _navMyComplaintsKey, align: ContentAlign.right),
+          TourTargetSpec(step: steps[2], key: _recentKey, align: ContentAlign.top),
+          TourTargetSpec(
+            step: steps[3],
+            key: _menuKey.currentContext != null ? _menuKey : _profileKey,
+            align: ContentAlign.bottom,
+          ),
+          TourTargetSpec(step: steps[4], key: _helpKey, align: ContentAlign.bottom),
+        ];
+      case UserRole.staff:
+        specs = [
+          TourTargetSpec(step: steps[0], key: _navAssignedKey, align: ContentAlign.right),
+          TourTargetSpec(step: steps[1], key: _statsKey, align: ContentAlign.bottom),
+          TourTargetSpec(step: steps[2], key: _recentKey, align: ContentAlign.top),
+          TourTargetSpec(
+            step: steps[3],
+            key: _menuKey.currentContext != null ? _menuKey : _helpKey,
+            align: ContentAlign.bottom,
+          ),
+        ];
+      case UserRole.admin:
+        specs = [
+          TourTargetSpec(step: steps[0], key: _statsKey, align: ContentAlign.bottom),
+          TourTargetSpec(step: steps[1], key: _navReportsKey, align: ContentAlign.right),
+          TourTargetSpec(step: steps[2], key: _navUsersKey, align: ContentAlign.right),
+          TourTargetSpec(
+            step: steps[3],
+            key: _menuKey.currentContext != null ? _menuKey : _helpKey,
+            align: ContentAlign.bottom,
+          ),
+        ];
+    }
+
+    GuidedTourController.startIfNeeded(
+      context,
+      flagKey: GuidedTourController.dashboardFlagKey(user.id, role),
+      specs: specs,
+      force: force,
+    );
   }
 
   @override
@@ -60,34 +124,73 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } else if (data == null || user == null) {
       body = const SizedBox.shrink();
     } else {
-      body = _Content(data: data, user: user);
+      if (!_tourChecked) {
+        _tourChecked = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _startTour());
+      }
+      body = _Content(
+        data: data,
+        user: user,
+        submitBtnKey: _submitBtnKey,
+        recentKey: _recentKey,
+        statsKey: _statsKey,
+        trendKey: _trendKey,
+      );
     }
 
-    return AppShell(title: 'Overview', activeLabel: 'Dashboard', child: body);
+    return AppShell(
+      title: 'Overview',
+      activeLabel: 'Dashboard',
+      menuKey: _menuKey,
+      helpKey: _helpKey,
+      profileKey: _profileKey,
+      navKeys: {
+        UserRole.citizen.listLabel: _navMyComplaintsKey,
+        UserRole.staff.listLabel: _navAssignedKey,
+        'Reports': _navReportsKey,
+        'Users & Offices': _navUsersKey,
+      },
+      onReplayTour: () => _startTour(force: true),
+      child: body,
+    );
   }
 }
 
 class _Content extends StatelessWidget {
-  const _Content({required this.data, required this.user});
+  const _Content({
+    required this.data,
+    required this.user,
+    required this.submitBtnKey,
+    required this.recentKey,
+    required this.statsKey,
+    required this.trendKey,
+  });
   final DashboardData data;
   final AppUser user;
+  final GlobalKey submitBtnKey;
+  final GlobalKey recentKey;
+  final GlobalKey statsKey;
+  final GlobalKey trendKey;
 
   @override
   Widget build(BuildContext context) {
     final isCitizen = user.role == UserRole.citizen;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 900;
-      final recent = _RecentCard(complaints: data.recent, isCitizen: isCitizen, listRoute: user.role.listRoute);
+      final recent = KeyedSubtree(
+        key: recentKey,
+        child: _RecentCard(complaints: data.recent, isCitizen: isCitizen, listRoute: user.role.listRoute),
+      );
       final cats = _CategoryCard(shares: data.categories);
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
-          _Greeting(user: user),
+          _Greeting(user: user, submitBtnKey: submitBtnKey),
           const SizedBox(height: 16),
           if (!isCitizen) ...[
-            _StatsPanel(d: data),
+            KeyedSubtree(key: statsKey, child: _StatsPanel(d: data)),
             const SizedBox(height: 18),
-            _TrendCard(d: data),
+            KeyedSubtree(key: trendKey, child: _TrendCard(d: data)),
             const SizedBox(height: 18),
             if (wide)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -109,8 +212,9 @@ class _Content extends StatelessWidget {
 }
 
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.user});
+  const _Greeting({required this.user, required this.submitBtnKey});
   final AppUser user;
+  final GlobalKey submitBtnKey;
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +236,7 @@ class _Greeting extends StatelessWidget {
         ]),
         if (user.role == UserRole.citizen)
           ElevatedButton.icon(
+            key: submitBtnKey,
             onPressed: () => context.go('/submit-complaint'),
             icon: const Icon(Icons.add_rounded),
             label: const Text('Submit a complaint'),
@@ -442,15 +547,15 @@ class _RecentCard extends StatelessWidget {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SizedBox(
-              width: 520,
+              width: 560,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(flex: 3, child: Text('Date', style: head)),
                   Expanded(flex: 4, child: Text('Category', style: head)),
                   Expanded(
                     flex: 3,
-                    child: Row(children: [
-                      Text('Priority', style: head),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: Text('Priority', style: head, overflow: TextOverflow.ellipsis)),
                       const SizedBox(width: 4),
                       const HelpTip(
                         size: 14,
@@ -460,8 +565,8 @@ class _RecentCard extends StatelessWidget {
                   ),
                   Expanded(
                     flex: 3,
-                    child: Row(children: [
-                      Text('Status', style: head),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: Text('Status', style: head, overflow: TextOverflow.ellipsis)),
                       const SizedBox(width: 4),
                       const HelpTip(
                         size: 14,

@@ -1,15 +1,187 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:cbr_citizensense/core/constants.dart';
+import 'package:cbr_citizensense/core/theme.dart';
+import 'package:cbr_citizensense/providers/auth_provider.dart';
+import 'package:cbr_citizensense/providers/dashboard_provider.dart';
+import 'package:cbr_citizensense/providers/theme_provider.dart';
+import 'package:cbr_citizensense/router.dart';
+import 'package:cbr_citizensense/screens/dashboard_screen.dart';
+import 'package:cbr_citizensense/screens/login_screen.dart';
+import 'package:cbr_citizensense/screens/splash_screen.dart';
+import 'package:cbr_citizensense/services/api_service.dart';
+import 'package:cbr_citizensense/tour/guided_tour.dart';
+import 'package:cbr_citizensense/tour/tour_steps.dart';
+
+Widget _wrapWithProviders({
+  required Widget child,
+  AuthProvider? auth,
+  ApiService? api,
+}) {
+  final mockApi = api ?? MockApiService();
+  final authProv = auth ?? AuthProvider(mockApi);
+  final dashProv = DashboardProvider(mockApi);
+  final themeProv = ThemeProvider();
+  return MultiProvider(
+    providers: [
+      Provider<ApiService>.value(value: mockApi),
+      ChangeNotifierProvider<AuthProvider>.value(value: authProv),
+      ChangeNotifierProvider<DashboardProvider>.value(value: dashProv),
+      ChangeNotifierProvider<ThemeProvider>.value(value: themeProv),
+    ],
+    child: MaterialApp(
+      theme: buildTheme(),
+      home: child,
+    ),
+  );
+}
 
 void main() {
-  // Placeholder smoke test - update when real widget tests are needed.
-  testWidgets('App smoke test placeholder', (WidgetTester tester) async {
-    expect(true, isTrue);
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Login page hides How it Works and shows login fields', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_wrapWithProviders(child: const LoginScreen()));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('How it Works'), findsNothing);
+    expect(find.text('Username or email address'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+  });
+
+  testWidgets('No announcement pop-up appears after login', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    final user = auth.user!;
+
+    // Pre-mark tour as seen so we isolate checking that no announcement dialog opens.
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.dashboardFlagKey(user.id, UserRole.citizen): true,
+    });
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    expect(find.text('City Announcements'), findsNothing);
+    expect(find.textContaining('Hello,'), findsOneWidget);
+  });
+
+  testWidgets('Splash screen shows logo and title, then navigates to Login', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    final router = buildRouter(auth, showSplash: true);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<ApiService>.value(value: api),
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<DashboardProvider>.value(value: DashboardProvider(api)),
+          ChangeNotifierProvider<ThemeProvider>.value(value: ThemeProvider()),
+        ],
+        child: MaterialApp.router(
+          theme: buildTheme(),
+          routerConfig: router,
+        ),
+      ),
+    );
+
+    // Let redirect to /splash settle for 1 frame.
+    await tester.pump();
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('Cabadbaran CitizenSense'), findsOneWidget);
+    expect(find.text('City Government of Cabadbaran'), findsOneWidget);
+
+    // Advance past 2.6s animation + 400ms wait + 600ms fade transition.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('Guided tour shows on first login, advances with Okay, skips, and stays hidden', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({});
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    final user = auth.user!;
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    // First step is visible with "Okay" and "Skip".
+    expect(find.text(TourCopy.okayButton), findsOneWidget);
+    expect(find.text(TourCopy.skipButton), findsOneWidget);
+    expect(find.textContaining('1 of '), findsOneWidget);
+
+    // Tap "Okay" -> advances to step 2.
+    await tester.tap(find.text(TourCopy.okayButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.textContaining('2 of '), findsOneWidget);
+
+    // Tap "Skip" -> closes the tour and saves the flag.
+    await tester.tap(find.text(TourCopy.skipButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    expect(find.text(TourCopy.skipButton), findsNothing);
+
+    final seen = await GuidedTourController.hasSeen(
+      GuidedTourController.dashboardFlagKey(user.id, UserRole.citizen),
+    );
+    expect(seen, isTrue);
+
+    // Re-mounting DashboardScreen with flag saved does NOT show tour again.
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: DashboardScreen(key: UniqueKey()),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    expect(find.text(TourCopy.skipButton), findsNothing);
   });
 }

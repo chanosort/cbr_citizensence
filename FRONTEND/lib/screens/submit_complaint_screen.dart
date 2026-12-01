@@ -5,13 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart' show ContentAlign;
 
 import '../core/constants.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/mock_classifier.dart';
+import '../tour/guided_tour.dart';
+import '../tour/tour_steps.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/auth_layout.dart' show MessageBanner;
 import '../widgets/chips.dart';
@@ -54,10 +58,36 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
   Timer? _debounce;
   int _reqId = 0;
 
+  final _descKey = GlobalKey();
+  final _categoryKey = GlobalKey();
+  final _locationKey = GlobalKey();
+  final _photoKey = GlobalKey();
+  final _submitKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
     _termsTap = TapGestureRecognizer()..onTap = _openTerms;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startFormTour());
+  }
+
+  void _startFormTour({bool force = false}) {
+    if (!mounted) return;
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return;
+    const steps = TourCopy.submitComplaintSteps;
+    GuidedTourController.startIfNeeded(
+      context,
+      flagKey: GuidedTourController.submitFormFlagKey(user.id),
+      force: force,
+      specs: [
+        TourTargetSpec(step: steps[0], key: _descKey, align: ContentAlign.bottom),
+        TourTargetSpec(step: steps[1], key: _categoryKey, align: ContentAlign.bottom),
+        TourTargetSpec(step: steps[2], key: _locationKey, align: ContentAlign.top),
+        TourTargetSpec(step: steps[3], key: _photoKey, align: ContentAlign.top),
+        TourTargetSpec(step: steps[4], key: _submitKey, align: ContentAlign.top),
+      ],
+    );
   }
 
   @override
@@ -379,6 +409,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
     return AppShell(
       title: 'Submit Complaint',
       activeLabel: 'Submit Complaint',
+      onReplayTour: () => _startFormTour(force: true),
       child: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 980;
         final card = ClassificationCard(
@@ -420,15 +451,16 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           const SizedBox(height: 22),
 
           // ── Description FIRST — NLP reads this to auto-detect category ──
-          Row(children: [
-            const Text('Description', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-            const SizedBox(width: 6),
-            const HelpTip(
+          const Row(children: [
+            Text('Description', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+            SizedBox(width: 6),
+            HelpTip(
               message: 'Write what happened in English, Tagalog, or Bisaya. Include landmarks or details so staff can act faster.',
             ),
           ]),
           const SizedBox(height: 8),
           TextFormField(
+            key: _descKey,
             controller: _desc,
             minLines: 5,
             maxLines: 8,
@@ -513,7 +545,9 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           space,
 
           // ── Category dropdown — auto-filled by NLP, user can override ──
-          DropdownButtonFormField<int>(
+          KeyedSubtree(
+            key: _categoryKey,
+            child: DropdownButtonFormField<int>(
             key: ValueKey('cat-$_categoryVersion'),
             initialValue: _categoryId,
             isExpanded: true,
@@ -543,6 +577,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             onChanged: _onCategoryChanged,
             validator: (v) => v == null ? 'Describe your complaint above so the system can detect the category, or select one.' : null,
           ),
+          ),
           space,
           TextFormField(
             controller: _title,
@@ -563,6 +598,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   ? null
                   : kBarangays.firstWhere((b) => b.id == _locationId, orElse: () => kBarangays.first);
               return InkWell(
+                key: _locationKey,
                 borderRadius: BorderRadius.circular(12),
                 onTap: () async {
                   final picked = await _pickBarangayDialog(context, _locationId);
@@ -575,9 +611,9 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   decoration: InputDecoration(
                     labelText: 'Barangay / location *',
                     errorText: state.errorText,
-                    suffixIcon: Row(
+                    suffixIcon: const Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
+                      children: [
                         HelpTip(
                           message: 'Select the Cabadbaran barangay where the issue happened. Mention purok or landmarks in your description.',
                         ),
@@ -625,7 +661,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             validator: (v) => v == null ? 'Select the office that should receive this.' : null,
           ),
           space,
-          Row(children: [
+          Row(key: _photoKey, children: [
             Icon(Icons.add_a_photo_outlined, size: 18, color: context.accentCol),
             const SizedBox(width: 8),
             const Text('Verification Photo / Proof',
@@ -752,6 +788,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           ],
           const SizedBox(height: 16),
           ElevatedButton(
+            key: _submitKey,
             onPressed: _sending ? null : _submit,
             child: _sending
                 ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
