@@ -601,16 +601,30 @@ class UserRecord {
   final UserRole role;
   final int? officeId;
   final bool active;
-  const UserRecord(this.id, this.name, this.email, this.role, this.officeId, this.active);
+  final bool isActive;
+  const UserRecord(
+    this.id,
+    this.name,
+    this.email,
+    this.role,
+    this.officeId,
+    this.active, {
+    bool? isActive,
+  }) : isActive = isActive ?? active;
 
-  factory UserRecord.fromJson(Map<String, dynamic> j) => UserRecord(
-        (j['id'] as num).toInt(),
-        (j['name'] as String?) ?? '',
-        (j['email'] as String?) ?? '',
-        UserRole.values.firstWhere((r) => r.name == j['role'], orElse: () => UserRole.citizen),
-        (j['office_id'] as num?)?.toInt(),
-        (j['active'] as bool?) ?? true,
-      );
+  factory UserRecord.fromJson(Map<String, dynamic> j) {
+    final activeFlag = (j['active'] as bool?) ?? true;
+    final isActiveFlag = (j['is_active'] as bool?) ?? activeFlag;
+    return UserRecord(
+      (j['id'] as num).toInt(),
+      (j['name'] as String?) ?? '',
+      (j['email'] as String?) ?? '',
+      UserRole.values.firstWhere((r) => r.name == j['role'], orElse: () => UserRole.citizen),
+      (j['office_id'] as num?)?.toInt(),
+      activeFlag && isActiveFlag,
+      isActive: isActiveFlag && activeFlag,
+    );
+  }
 }
 
 class OfficeSummary {

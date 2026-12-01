@@ -182,40 +182,9 @@ class _Sidebar extends StatelessWidget {
           // Profile + Notification Bell transferred to the side panel
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-            child: Container(
+            child: _AccountCard(
               key: profileKey,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-              ),
-              child: Row(children: [
-                CircleAvatar(
-                  radius: 19,
-                  backgroundColor: Colors.white,
-                  backgroundImage: (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
-                      ? NetworkImage(context.read<ApiService>().getAvatarUrl(user.avatarUrl))
-                      : null,
-                  child: (user.avatarUrl == null || user.avatarUrl!.isEmpty)
-                      ? Text(user.initials,
-                          style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w800, fontSize: 13))
-                      : null,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(user.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
-                    Text(user.role.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                  ]),
-                ),
-              ]),
+              user: user,
             ),
           ),
           Expanded(
@@ -462,6 +431,146 @@ class _NoticeRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AccountCard extends StatefulWidget {
+  const _AccountCard({super.key, required this.user});
+  final AppUser user;
+
+  @override
+  State<_AccountCard> createState() => _AccountCardState();
+}
+
+class _AccountCardState extends State<_AccountCard> {
+  int _unread = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshUnread();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AccountCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.id != widget.user.id) {
+      _refreshUnread();
+    }
+  }
+
+  Future<void> _refreshUnread() async {
+    try {
+      final items = await context.read<ApiService>().notifications();
+      if (!mounted) return;
+      final count = items.where((n) => !n.isRead).length;
+      setState(() => _unread = count);
+    } catch (_) {
+      // Keep badge unchanged if notifications fail to load.
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await showNotificationsDialog(context);
+    if (!mounted) return;
+    setState(() => _unread = 0);
+    _refreshUnread();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = widget.user;
+    final badgeText = _unread > 9 ? '9+' : '$_unread';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+      ),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 19,
+          backgroundColor: Colors.white,
+          backgroundImage: (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
+              ? NetworkImage(context.read<ApiService>().getAvatarUrl(user.avatarUrl))
+              : null,
+          child: (user.avatarUrl == null || user.avatarUrl!.isEmpty)
+              ? Text(
+                  user.initials,
+                  style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w800, fontSize: 13),
+                )
+              : null,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                user.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+              Text(
+                user.role.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 4),
+        Semantics(
+          label: _unread > 0 ? 'Notifications, $badgeText unread' : 'Notifications',
+          button: true,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                tooltip: 'Notifications',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                padding: const EdgeInsets.all(6),
+                icon: Icon(
+                  _unread > 0 ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+                  color: Colors.white,
+                  size: 21,
+                ),
+                onPressed: _openNotifications,
+              ),
+              if (_unread > 0)
+                Positioned(
+                  right: 2,
+                  top: 2,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.star,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.navyDark, width: 1.2),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ]),
     );
   }
 }
