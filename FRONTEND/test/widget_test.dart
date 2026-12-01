@@ -243,4 +243,28 @@ void main() {
       }
     });
   }
+
+  testWidgets('Guided tour does not show for admin or staff', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({});
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('admin@admin.com', 'password123'));
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    expect(find.byTooltip('Replay guided tour'), findsNothing);
+  });
 }
