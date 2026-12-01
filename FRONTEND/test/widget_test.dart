@@ -281,6 +281,56 @@ void main() {
     expect(find.text(TourCopy.skipButton), findsNothing);
   });
 
+  testWidgets('interrupted tour stays hidden on relogin but help can replay it', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({});
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    final flagKey = GuidedTourController.dashboardFlagKey(auth.user!.id, UserRole.citizen);
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsOneWidget);
+    expect(await GuidedTourController.hasSeen(flagKey), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.logout();
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: DashboardScreen(key: UniqueKey()),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    await tester.tap(find.byTooltip('Replay guided tour'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text(TourCopy.okayButton), findsOneWidget);
+  });
+
   for (final size in const [
     Size(1280, 800),
     Size(390, 844),

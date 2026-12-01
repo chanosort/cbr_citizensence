@@ -142,6 +142,11 @@ class GuidedTourController {
       },
     );
 
+    // Treat the automatic tour as seen once it opens. If the user logs out or
+    // closes the app before finishing, don't launch it automatically again.
+    // The help icon can still replay it with force: true.
+    await markSeen(flagKey);
+    if (!context.mounted) return;
     coach.show(context: context);
   }
 

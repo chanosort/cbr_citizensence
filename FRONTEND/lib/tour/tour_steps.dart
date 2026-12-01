@@ -46,7 +46,7 @@ class TourCopy {
     TourStepText(
       id: 'citizen_analytics',
       title: 'Your Complaint Analytics',
-      description: 'Track your complaint counts, service level, ratings, and recent trends.',
+      description: 'Track your complaint counts, all-time total, ratings, and recent trends.',
     ),
     TourStepText(
       id: 'citizen_status',
