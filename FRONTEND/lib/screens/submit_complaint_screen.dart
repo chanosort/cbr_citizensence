@@ -5,16 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart' show ContentAlign;
 
 import '../core/constants.dart';
+import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/mock_classifier.dart';
+import '../tour/guided_tour.dart';
+import '../tour/tour_steps.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/auth_layout.dart' show MessageBanner;
 import '../widgets/chips.dart';
 import '../widgets/classification_card.dart';
+import '../widgets/help_tip.dart';
 import '../widgets/terms_dialog.dart';
 
 class SubmitComplaintScreen extends StatefulWidget {
@@ -52,10 +58,36 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
   Timer? _debounce;
   int _reqId = 0;
 
+  final _descKey = GlobalKey();
+  final _categoryKey = GlobalKey();
+  final _locationKey = GlobalKey();
+  final _photoKey = GlobalKey();
+  final _submitKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
     _termsTap = TapGestureRecognizer()..onTap = _openTerms;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startFormTour());
+  }
+
+  void _startFormTour({bool force = false}) {
+    if (!mounted) return;
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return;
+    const steps = TourCopy.submitComplaintSteps;
+    GuidedTourController.startIfNeeded(
+      context,
+      flagKey: GuidedTourController.submitFormFlagKey(user.id),
+      force: force,
+      specs: [
+        TourTargetSpec(step: steps[0], key: _descKey, align: ContentAlign.bottom),
+        TourTargetSpec(step: steps[1], key: _categoryKey, align: ContentAlign.bottom),
+        TourTargetSpec(step: steps[2], key: _locationKey, align: ContentAlign.top),
+        TourTargetSpec(step: steps[3], key: _photoKey, align: ContentAlign.top),
+        TourTargetSpec(step: steps[4], key: _submitKey, align: ContentAlign.top),
+      ],
+    );
   }
 
   @override
@@ -276,7 +308,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: ctx.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
@@ -290,30 +322,39 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   width: 68,
                   height: 68,
                   decoration: BoxDecoration(
-                    color: AppColors.forest.withValues(alpha: 0.12),
+                    color: AppColors.forest.withValues(alpha: 0.14),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.check_circle_rounded, color: AppColors.forest, size: 44),
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Complaint Submitted!',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: AppColors.ink),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20, color: ctx.inkCol),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
-                  'Reference #${c.id}',
-                  style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700, fontSize: 13.5),
+                  c.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ctx.accentCol, fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Submitted ${fmtDate(c.createdAt)}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: ctx.mutedCol, fontSize: 12),
                 ),
                 const SizedBox(height: 16),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.panel,
+                    color: ctx.panelBg,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(color: ctx.borderCol),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,7 +398,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
         child: SizedBox(
           width: 300,
           child: Row(children: [
-            Expanded(child: Text(k, style: const TextStyle(color: AppColors.muted))),
+            Expanded(child: Text(k, style: TextStyle(color: context.mutedCol))),
             Flexible(child: v),
           ]),
         ),
@@ -368,6 +409,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
     return AppShell(
       title: 'Submit Complaint',
       activeLabel: 'Submit Complaint',
+      onReplayTour: () => _startFormTour(force: true),
       child: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 980;
         final card = ClassificationCard(
@@ -395,21 +437,30 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('File a complaint', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('Fire, injury, or danger to life? Call 911 first, then file here.',
-              style: TextStyle(color: AppColors.muted)),
+          Text('Fire, injury, or danger to life? Call 911 first, then file here.',
+              style: TextStyle(color: context.mutedCol)),
           const SizedBox(height: 22),
 
           // ── Description FIRST — NLP reads this to auto-detect category ──
+          const Row(children: [
+            Text('Description', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+            SizedBox(width: 6),
+            HelpTip(
+              message: 'Write what happened in English, Tagalog, or Bisaya. Include landmarks or details so staff can act faster.',
+            ),
+          ]),
+          const SizedBox(height: 8),
           TextFormField(
+            key: _descKey,
             controller: _desc,
             minLines: 5,
             maxLines: 8,
@@ -429,26 +480,28 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           // ── NLP auto-detection hint ────────────────────────────────────
           if (_categoryId != null && !_categoryManuallySet) ...[
             Builder(builder: (context) {
+              final isDark = context.isDark;
               final isMulti = _result != null && _result!.coOfficeIds.isNotEmpty;
               final officeDisplay = isMulti && _result!.officeNames.isNotEmpty
                   ? _result!.officeNames.join(' & ')
                   : (_officeId != null ? officeById(_officeId!).name : 'Suggested office');
+              final accent = isMulti
+                  ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1))
+                  : (isDark ? const Color(0xFF4ADE80) : AppColors.forest);
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isMulti ? const Color(0xFFE0F2FE) : const Color(0xFFE8F5E9),
+                  color: isDark
+                      ? accent.withValues(alpha: 0.14)
+                      : (isMulti ? const Color(0xFFE0F2FE) : const Color(0xFFE8F5E9)),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isMulti
-                        ? const Color(0xFF0284C7).withValues(alpha: 0.35)
-                        : AppColors.forest.withValues(alpha: 0.35),
-                  ),
+                  border: Border.all(color: accent.withValues(alpha: 0.4)),
                 ),
                 child: Row(children: [
                   Icon(
                     isMulti ? Icons.hub_rounded : Icons.auto_awesome_rounded,
                     size: 18,
-                    color: isMulti ? const Color(0xFF0284C7) : AppColors.forest,
+                    color: accent,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -456,7 +509,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                       text: TextSpan(
                         style: TextStyle(
                           fontSize: 13,
-                          color: isMulti ? const Color(0xFF0369A1) : AppColors.forest,
+                          color: accent,
                           height: 1.35,
                         ),
                         children: [
@@ -492,12 +545,20 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           space,
 
           // ── Category dropdown — auto-filled by NLP, user can override ──
-          DropdownButtonFormField<int>(
+          KeyedSubtree(
+            key: _categoryKey,
+            child: DropdownButtonFormField<int>(
             key: ValueKey('cat-$_categoryVersion'),
             initialValue: _categoryId,
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'Category *',
+              suffixIcon: const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: HelpTip(
+                  message: 'Auto-detected from your description using NLP. You can change it if another category fits better.',
+                ),
+              ),
               helperText: _categoryManuallySet
                   ? 'You chose this category.'
                   : 'Auto-detected from your description. Change it if needed.',
@@ -507,7 +568,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                 .map((c) => DropdownMenuItem(
                       value: c.id,
                       child: Row(children: [
-                        Icon(c.icon, size: 18, color: AppColors.navy),
+                        Icon(c.icon, size: 18, color: context.accentCol),
                         const SizedBox(width: 10),
                         Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
                       ]),
@@ -515,6 +576,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                 .toList(),
             onChanged: _onCategoryChanged,
             validator: (v) => v == null ? 'Describe your complaint above so the system can detect the category, or select one.' : null,
+          ),
           ),
           space,
           TextFormField(
@@ -536,6 +598,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   ? null
                   : kBarangays.firstWhere((b) => b.id == _locationId, orElse: () => kBarangays.first);
               return InkWell(
+                key: _locationKey,
                 borderRadius: BorderRadius.circular(12),
                 onTap: () async {
                   final picked = await _pickBarangayDialog(context, _locationId);
@@ -548,12 +611,22 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   decoration: InputDecoration(
                     labelText: 'Barangay / location *',
                     errorText: state.errorText,
-                    suffixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        HelpTip(
+                          message: 'Select the Cabadbaran barangay where the issue happened. Mention purok or landmarks in your description.',
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.search_rounded),
+                        SizedBox(width: 10),
+                      ],
+                    ),
                   ),
                   child: Text(
                     selected?.name ?? 'Tap to search & select barangay (31 barangays)',
                     style: TextStyle(
-                      color: selected == null ? AppColors.muted : null,
+                      color: selected == null ? context.mutedCol : null,
                     ),
                   ),
                 ),
@@ -567,6 +640,12 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'Send to office *',
+              suffixIcon: const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: HelpTip(
+                  message: 'The city office suggested to handle your complaint. You can override this if needed.',
+                ),
+              ),
               helperText: _officeTouched
                   ? 'You chose this office.'
                   : 'Auto-suggested from your complaint. Change it if another office should handle this.',
@@ -582,23 +661,27 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             validator: (v) => v == null ? 'Select the office that should receive this.' : null,
           ),
           space,
-          Row(children: [
-            const Icon(Icons.add_a_photo_outlined, size: 18, color: AppColors.navy),
+          Row(key: _photoKey, children: [
+            Icon(Icons.add_a_photo_outlined, size: 18, color: context.accentCol),
             const SizedBox(width: 8),
             const Text('Verification Photo / Proof',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
             const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: AppColors.panel, borderRadius: BorderRadius.circular(6)),
-              child: const Text('Optional',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(6)),
+              child: Text('Optional',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.mutedCol)),
+            ),
+            const SizedBox(width: 6),
+            const HelpTip(
+              message: 'Optional photo or PDF (max 5MB) showing the issue so city staff can verify it quickly.',
             ),
           ]),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Upload a clear photo or document of the issue. City staff and administrators can view this image to verify and respond to your complaint faster.',
-            style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35),
+            style: TextStyle(color: context.mutedCol, fontSize: 12, height: 1.35),
           ),
           const SizedBox(height: 10),
           if (_attachment == null)
@@ -614,9 +697,9 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.panel,
+                color: context.panelBg,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.line),
+                border: Border.all(color: context.borderCol),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
@@ -628,7 +711,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       Text(_size(_attachment!.size),
-                          style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                          style: TextStyle(color: context.mutedCol, fontSize: 11.5)),
                     ]),
                   ),
                   TextButton.icon(
@@ -682,12 +765,12 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text.rich(TextSpan(style: const TextStyle(height: 1.4), children: [
+                child: Text.rich(TextSpan(style: TextStyle(height: 1.4, color: context.inkCol), children: [
                   const TextSpan(text: 'I confirm these details are true and I agree to the '),
                   TextSpan(
                     text: 'Terms of Use and Data Privacy Notice',
                     recognizer: _termsTap,
-                    style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
+                    style: TextStyle(color: context.accentCol, fontWeight: FontWeight.w700, decoration: TextDecoration.underline),
                   ),
                   const TextSpan(text: ', including automatic NLP classification of my complaint.'),
                 ])),
@@ -705,6 +788,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           ],
           const SizedBox(height: 16),
           ElevatedButton(
+            key: _submitKey,
             onPressed: _sending ? null : _submit,
             child: _sending
                 ? const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -750,7 +834,7 @@ Future<int?> _pickBarangayDialog(BuildContext context, int? currentId) {
                   const SizedBox(height: 10),
                   Expanded(
                     child: filtered.isEmpty
-                        ? const Center(child: Text('No matching barangay.', style: TextStyle(color: AppColors.muted)))
+                        ? Center(child: Text('No matching barangay.', style: TextStyle(color: ctx.mutedCol)))
                         : ListView.builder(
                             itemCount: filtered.length,
                             itemBuilder: (_, i) {
@@ -762,7 +846,7 @@ Future<int?> _pickBarangayDialog(BuildContext context, int? currentId) {
                                 selected: selected,
                                 leading: Icon(
                                   selected ? Icons.check_circle_rounded : Icons.location_on_outlined,
-                                  color: selected ? AppColors.navy : AppColors.muted,
+                                  color: selected ? ctx.accentCol : ctx.mutedCol,
                                   size: 20,
                                 ),
                                 title: Text(b.name, style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600)),

@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
@@ -9,6 +10,7 @@ import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
+import '../tour/guided_tour.dart';
 import '../widgets/announcement_slideshow.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/auth_layout.dart' show MessageBanner, showCenterPromptDialog;
@@ -22,15 +24,16 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  bool _passwordExpanded = false;
+
   Widget _card(BuildContext context, Widget child) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? const Color(0xFF334155) : AppColors.line),
+        border: Border.all(color: context.borderCol),
       ),
       child: child,
     );
@@ -124,10 +127,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(children: [
-          Icon(Icons.info_outline_rounded, color: AppColors.navy),
-          SizedBox(width: 8),
-          Text('About CitizenSense', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Row(children: [
+          Icon(Icons.info_outline_rounded, color: context.accentCol),
+          const SizedBox(width: 8),
+          const Text('About CitizenSense', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         content: const Text(
           'Cabadbaran CitizenSense\n\n'
@@ -178,7 +181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                     final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(user.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                      Text(user.email, style: const TextStyle(color: AppColors.muted), overflow: TextOverflow.ellipsis),
+                      Text(user.email, style: TextStyle(color: context.mutedCol), overflow: TextOverflow.ellipsis),
                       const SizedBox(height: 6),
                       Text(
                         isStaff && user.officeId != null
@@ -216,14 +219,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Text('Account & System Settings',
                         style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    const Text('Manage security, appearance, staff accounts, and announcements.',
-                        style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                    Text('Manage security, appearance, staff accounts, and announcements.',
+                        style: TextStyle(color: context.mutedCol, fontSize: 13)),
                     const SizedBox(height: 16),
 
                     // 1. Notifications Button (moved from top nav bell)
                     _SettingsTile(
                       icon: Icons.notifications_none_rounded,
-                      iconColor: AppColors.navy,
+                      iconColor: context.accentCol,
                       title: 'Notifications',
                       subtitle: 'View complaint updates and system alerts',
                       trailing: const Icon(Icons.chevron_right_rounded),
@@ -234,12 +237,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     // 1b. Change Email (OTP Verified)
                     _SettingsTile(
                       icon: Icons.mark_email_read_outlined,
-                      iconColor: Colors.indigo,
+                      iconColor: context.isDark ? const Color(0xFF818CF8) : Colors.indigo,
                       title: 'Update Email Address',
                       subtitle: 'Verify via 6-digit OTP sent to your email',
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: _openChangeEmailDialog,
                     ),
+                    const Divider(height: 18),
+
+                    // 1c. Change Password (inline expandable row)
+                    _SettingsTile(
+                      icon: Icons.lock_outline_rounded,
+                      iconColor: context.accentCol,
+                      title: 'Change Password',
+                      subtitle: 'Update your account password securely',
+                      trailing: Icon(
+                        _passwordExpanded ? Icons.keyboard_arrow_up_rounded : Icons.chevron_right_rounded,
+                      ),
+                      onTap: () => setState(() => _passwordExpanded = !_passwordExpanded),
+                    ),
+                    if (_passwordExpanded) ...[
+                      const SizedBox(height: 12),
+                      const _ChangePasswordInlineForm(),
+                    ],
                     const Divider(height: 18),
 
                     // 2. Dark Mode Toggle Button
@@ -307,11 +327,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onTap: () => showTermsDialog(context, showAgree: false),
                     ),
 
-                    // 6. About System Button
+                    // 6. Replay Guided Tour Button
+                    const Divider(height: 18),
+                    _SettingsTile(
+                      icon: Icons.help_outline_rounded,
+                      iconColor: context.accentCol,
+                      title: 'Replay Guided Tour',
+                      subtitle: 'Walk through the main features step by step',
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        await GuidedTourController.resetAllForUser(user.id, user.role);
+                        if (context.mounted) context.go(user.role.home);
+                      },
+                    ),
+
+                    // 7. About System Button
                     const Divider(height: 18),
                     _SettingsTile(
                       icon: Icons.info_outline_rounded,
-                      iconColor: AppColors.muted,
+                      iconColor: context.mutedCol,
                       title: 'About CitizenSense',
                       subtitle: 'System info & AI/NLP model details',
                       trailing: const Icon(Icons.chevron_right_rounded),
@@ -332,17 +366,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: () {
-                      AppShell.resetAnnouncementsSession();
                       context.read<AuthProvider>().logout();
                     },
                     icon: const Icon(Icons.logout_rounded, size: 18),
                     label: const Text('Log out', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
-                const SizedBox(height: 18),
-
-                // ── Change Password Card (bottom of Settings/Profile) ─
-                const _ChangePasswordCard(),
               ]),
             ),
           ),
@@ -391,7 +420,7 @@ class _SettingsTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                Text(subtitle, style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
               ]),
             ),
             const SizedBox(width: 8),
@@ -404,17 +433,16 @@ class _SettingsTile extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// Change Password Inline Form (expands inside Account & System Settings)
 // ---------------------------------------------------------------------------
-// Change Password Card (inline bordered card at bottom of Settings)
-// ---------------------------------------------------------------------------
-class _ChangePasswordCard extends StatefulWidget {
-  const _ChangePasswordCard();
+class _ChangePasswordInlineForm extends StatefulWidget {
+  const _ChangePasswordInlineForm();
 
   @override
-  State<_ChangePasswordCard> createState() => _ChangePasswordCardState();
+  State<_ChangePasswordInlineForm> createState() => _ChangePasswordInlineFormState();
 }
 
-class _ChangePasswordCardState extends State<_ChangePasswordCard> {
+class _ChangePasswordInlineFormState extends State<_ChangePasswordInlineForm> {
   final _form = GlobalKey<FormState>();
   final _current = TextEditingController();
   final _new = TextEditingController();
@@ -466,36 +494,19 @@ class _ChangePasswordCardState extends State<_ChangePasswordCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? const Color(0xFF334155) : AppColors.line),
+        color: context.panelBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderCol),
       ),
       child: Form(
         key: _form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(children: [
-              Icon(Icons.lock_reset_rounded, color: AppColors.navy),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Change Password',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            const Text(
-              'Update your account password securely.',
-              style: TextStyle(color: AppColors.muted, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
             if (_error != null) ...[MessageBanner(message: _error!), const SizedBox(height: 12)],
             if (_ok != null) ...[MessageBanner(message: _ok!, good: true), const SizedBox(height: 12)],
             TextFormField(
@@ -526,7 +537,7 @@ class _ChangePasswordCardState extends State<_ChangePasswordCard> {
               decoration: const InputDecoration(labelText: 'Confirm new password', errorMaxLines: 2),
               validator: (v) => v != _new.text ? 'Passwords do not match.' : null,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             ElevatedButton(
               onPressed: _saving ? null : _submit,
               child: _saving
@@ -761,7 +772,7 @@ class _StaffCrudDialogState extends State<_StaffCrudDialog> {
                           return ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: CircleAvatar(
-                              backgroundColor: u.active ? AppColors.navy : AppColors.muted,
+                              backgroundColor: u.active ? AppColors.navy : context.mutedCol,
                               child: Text(u.name.isNotEmpty ? u.name[0].toUpperCase() : 'S',
                                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                             ),
@@ -770,13 +781,13 @@ class _StaffCrudDialogState extends State<_StaffCrudDialog> {
                             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                               IconButton(
                                 tooltip: 'Edit name / office / password',
-                                icon: const Icon(Icons.edit_rounded, color: AppColors.navy),
+                                icon: Icon(Icons.edit_rounded, color: context.accentCol),
                                 onPressed: () => _openCreateOrEdit(existing: u),
                               ),
                               IconButton(
                                 tooltip: u.active ? 'Deactivate' : 'Activate',
                                 icon: Icon(u.active ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
-                                    color: u.active ? AppColors.forest : AppColors.muted, size: 28),
+                                    color: u.active ? AppColors.forest : context.mutedCol, size: 28),
                                 onPressed: () async {
                                   await context.read<ApiService>().updateStaffUser(id: u.id, active: !u.active);
                                   _load();
@@ -1004,9 +1015,9 @@ class _AnnouncementsManagerDialogState extends State<_AnnouncementsManagerDialog
                             return Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.panel,
+                                color: context.panelBg,
                                 borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.line),
+                                border: Border.all(color: context.borderCol),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1031,7 +1042,7 @@ class _AnnouncementsManagerDialogState extends State<_AnnouncementsManagerDialog
                                   const SizedBox(height: 6),
                                   Text('${a.category} · By ${a.createdByName} (${a.createdByRole})',
                                       softWrap: true,
-                                      style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                                      style: TextStyle(fontSize: 11.5, color: context.mutedCol)),
                                   if (widget.isAdmin || a.status == 'pending') ...[
                                     const SizedBox(height: 6),
                                     Wrap(spacing: 4, runSpacing: 4, children: [
@@ -1057,7 +1068,7 @@ class _AnnouncementsManagerDialogState extends State<_AnnouncementsManagerDialog
                                           IconButton(
                                             tooltip: a.isActive ? 'Hide from Login' : 'Show on Login',
                                             icon: Icon(a.isActive ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-                                                color: a.isActive ? AppColors.navy : AppColors.muted),
+                                                color: a.isActive ? context.accentCol : context.mutedCol),
                                             onPressed: () async {
                                               await context.read<ApiService>().updateAnnouncement(id: a.id, isActive: !a.isActive);
                                               _load();
@@ -1065,7 +1076,7 @@ class _AnnouncementsManagerDialogState extends State<_AnnouncementsManagerDialog
                                           ),
                                         IconButton(
                                           tooltip: 'Edit announcement',
-                                          icon: const Icon(Icons.edit_rounded, color: AppColors.navy),
+                                          icon: Icon(Icons.edit_rounded, color: context.accentCol),
                                           onPressed: () => _openCreateForm(existing: a),
                                         ),
                                         IconButton(
@@ -1397,7 +1408,7 @@ class _ActivityLogsDialogState extends State<_ActivityLogsDialog> {
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _logs.isEmpty
-                        ? const Center(child: Text('No activity logs matching this filter.', style: TextStyle(color: AppColors.muted)))
+                        ? Center(child: Text('No activity logs matching this filter.', style: TextStyle(color: context.mutedCol)))
                         : ListView.separated(
                           itemCount: _logs.length,
                           separatorBuilder: (_, __) => const Divider(height: 12),
@@ -1408,15 +1419,15 @@ class _ActivityLogsDialogState extends State<_ActivityLogsDialog> {
                               contentPadding: EdgeInsets.zero,
                               leading: CircleAvatar(
                                 radius: 16,
-                                backgroundColor: AppColors.navy.withValues(alpha: 0.12),
+                                backgroundColor: context.accentCol.withValues(alpha: 0.14),
                                 child: Text(
                                   l.actorRole.isNotEmpty ? l.actorRole[0].toUpperCase() : 'S',
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.navy),
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: context.accentCol),
                                 ),
                               ),
                               title: Text(l.summary, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                               subtitle: Text('${l.actorName} (${l.actorRole}) · ${l.createdAt.toLocal().toString().substring(0, 16)}',
-                                  style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                                  style: TextStyle(fontSize: 11.5, color: context.mutedCol)),
                             );
                           },
                         ),

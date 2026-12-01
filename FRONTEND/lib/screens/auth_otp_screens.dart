@@ -98,7 +98,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         const SizedBox(height: 6),
         Text(
           'We sent a 6-digit code to ${widget.email}. Enter it below to activate your account.',
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.mutedCol),
         ),
         const SizedBox(height: 22),
         if (auth.error != null) ...[
@@ -247,7 +247,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           hasQuestions
               ? 'Choose 1 of your security questions and type the answer twice. When verified, a recovery code will be sent to your registered email.'
               : 'Enter your username or email address to load your security questions.',
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.mutedCol),
         ),
         const SizedBox(height: 22),
         if (bannerMsg != null) ...[
@@ -482,7 +482,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           _codeVerified
               ? 'Code verified for ${widget.email}. Enter your new password below.'
               : 'We sent a 6-digit verification code to ${widget.email}. Verify the code first before setting a new password.',
-          style: const TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.mutedCol),
         ),
         const SizedBox(height: 22),
         if (_codeVerified && auth.error == null) ...[

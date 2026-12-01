@@ -8,7 +8,6 @@ import '../models/models.dart';
 import '../core/format.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
-import 'announcement_slideshow.dart';
 import 'seal_logo.dart';
 
 class NavItem {
@@ -53,36 +52,26 @@ class AppShell extends StatefulWidget {
     required this.title,
     required this.activeLabel,
     required this.child,
+    this.menuKey,
+    this.helpKey,
+    this.profileKey,
+    this.navKeys = const {},
+    this.onReplayTour,
   });
   final String title;
   final String activeLabel;
   final Widget child;
-
-  /// Tracks user IDs that already saw the login announcement popup this session.
-  static final Set<int> _announcedUsers = <int>{};
-
-  static void resetAnnouncementsSession() => _announcedUsers.clear();
+  final GlobalKey? menuKey;
+  final GlobalKey? helpKey;
+  final GlobalKey? profileKey;
+  final Map<String, GlobalKey> navKeys;
+  final VoidCallback? onReplayTour;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final user = context.read<AuthProvider>().user;
-      if (user != null &&
-          user.role == UserRole.citizen &&
-          !AppShell._announcedUsers.contains(user.id)) {
-        AppShell._announcedUsers.add(user.id);
-        showCitizenAnnouncementsDialog(context);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
@@ -99,6 +88,9 @@ class _AppShellState extends State<AppShell> {
           user: user,
           showMenu: !wide,
           allowSearch: widget.activeLabel == user.role.listLabel,
+          menuKey: widget.menuKey,
+          helpKey: widget.helpKey,
+          onReplayTour: widget.onReplayTour,
         ),
         Expanded(child: widget.child),
       ]);
@@ -107,13 +99,24 @@ class _AppShellState extends State<AppShell> {
             ? null
             : Drawer(
                 backgroundColor: AppColors.navy,
-                child: _Sidebar(user: user, activeLabel: widget.activeLabel, inDrawer: true),
+                child: _Sidebar(
+                  user: user,
+                  activeLabel: widget.activeLabel,
+                  inDrawer: true,
+                ),
               ),
         body: wide
             ? Row(children: [
                 SizedBox(
-                    width: 260,
-                    child: _Sidebar(user: user, activeLabel: widget.activeLabel, inDrawer: false)),
+                  width: 260,
+                  child: _Sidebar(
+                    user: user,
+                    activeLabel: widget.activeLabel,
+                    inDrawer: false,
+                    profileKey: widget.profileKey,
+                    navKeys: widget.navKeys,
+                  ),
+                ),
                 Expanded(child: content),
               ])
             : SafeArea(child: content),
@@ -123,10 +126,18 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.user, required this.activeLabel, required this.inDrawer});
+  const _Sidebar({
+    required this.user,
+    required this.activeLabel,
+    required this.inDrawer,
+    this.profileKey,
+    this.navKeys = const {},
+  });
   final AppUser user;
   final String activeLabel;
   final bool inDrawer;
+  final GlobalKey? profileKey;
+  final Map<String, GlobalKey> navKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +183,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
             child: Container(
+              key: profileKey,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.12),
@@ -210,6 +222,7 @@ class _Sidebar extends StatelessWidget {
             child: ListView(children: [
               for (final it in items)
                 _NavTile(
+                  key: navKeys[it.label],
                   icon: it.icon,
                   label: it.label,
                   active: it.label == activeLabel,
@@ -237,7 +250,7 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _NavTile extends StatelessWidget {
-  const _NavTile({required this.icon, required this.label, required this.active, required this.onTap});
+  const _NavTile({super.key, required this.icon, required this.label, required this.active, required this.onTap});
   final IconData icon;
   final String label;
   final bool active;
@@ -281,11 +294,17 @@ class _TopBar extends StatelessWidget {
     required this.user,
     required this.showMenu,
     required this.allowSearch,
+    this.menuKey,
+    this.helpKey,
+    this.onReplayTour,
   });
   final String title;
   final AppUser user;
   final bool showMenu;
   final bool allowSearch;
+  final GlobalKey? menuKey;
+  final GlobalKey? helpKey;
+  final VoidCallback? onReplayTour;
 
   @override
   Widget build(BuildContext context) {
@@ -297,12 +316,13 @@ class _TopBar extends StatelessWidget {
           if (showMenu)
             Builder(
               builder: (ctx) => IconButton(
+                key: menuKey,
                 tooltip: 'Open menu',
                 icon: const Icon(Icons.menu_rounded),
                 onPressed: () => Scaffold.of(ctx).openDrawer(),
               ),
             ),
-          Flexible(
+          Expanded(
             child: Text(
               title,
               overflow: TextOverflow.ellipsis,
@@ -310,7 +330,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           if (showSearch) ...[
-            const SizedBox(width: 28),
+            const SizedBox(width: 20),
             Flexible(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 340),
@@ -325,6 +345,15 @@ class _TopBar extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
+          ],
+          if (onReplayTour != null) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              key: helpKey,
+              tooltip: 'Replay guided tour',
+              icon: const Icon(Icons.help_outline_rounded),
+              onPressed: onReplayTour,
             ),
           ],
         ]),
@@ -346,25 +375,25 @@ Future<void> showNotificationsDialog(BuildContext context) async {
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: ctx.cardBg,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Row(
+      title: Row(
         children: [
-          Icon(Icons.notifications_active_rounded, color: AppColors.navy, size: 22),
-          SizedBox(width: 8),
-          Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
+          Icon(Icons.notifications_active_rounded, color: ctx.accentCol, size: 22),
+          const SizedBox(width: 8),
+          const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
       content: SizedBox(
         width: 420,
         child: items.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Row(
                   children: [
-                    Icon(Icons.check_circle_outline, color: AppColors.muted, size: 20),
-                    SizedBox(width: 8),
-                    Text('No new notifications.', style: TextStyle(color: AppColors.muted)),
+                    Icon(Icons.check_circle_outline, color: ctx.mutedCol, size: 20),
+                    const SizedBox(width: 8),
+                    Text('No new notifications.', style: TextStyle(color: ctx.mutedCol)),
                   ],
                 ),
               )
@@ -403,7 +432,7 @@ class _NoticeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isStatus = notice.text.contains('resolved') || notice.text.contains('processed') || notice.text.contains('received') || notice.text.contains('closed');
     final icon = isStatus ? Icons.update_rounded : Icons.assignment_add;
-    final color = isStatus ? AppColors.forest : AppColors.navy;
+    final color = isStatus ? AppColors.forest : context.accentCol;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -424,12 +453,12 @@ class _NoticeRow extends StatelessWidget {
                 children: [
                   Text(notice.text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
-                  Text(fmtDate(notice.at), style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                  Text(fmtDate(notice.at), style: TextStyle(fontSize: 11.5, color: context.mutedCol)),
                 ],
               ),
             ),
             if (onTap != null)
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 18),
+              Icon(Icons.chevron_right_rounded, color: context.mutedCol, size: 18),
           ],
         ),
       ),

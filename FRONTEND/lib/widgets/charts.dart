@@ -9,9 +9,10 @@ TextPainter _tp(String t, TextStyle s) =>
 
 /// Circular progress ring (service level).
 class RingPainter extends CustomPainter {
-  RingPainter({required this.value, required this.color});
+  RingPainter({required this.value, required this.color, this.trackColor = Colors.white});
   final double value; // 0..1
   final Color color;
+  final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -21,7 +22,7 @@ class RingPainter extends CustomPainter {
     final track = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
-      ..color = Colors.white;
+      ..color = trackColor;
     final arc = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
@@ -32,7 +33,8 @@ class RingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant RingPainter old) => old.value != value || old.color != color;
+  bool shouldRepaint(covariant RingPainter old) =>
+      old.value != value || old.color != color || old.trackColor != trackColor;
 }
 
 /// Two-series smooth line chart with hover/tap tooltip.
@@ -88,6 +90,10 @@ class _LineChartViewState extends State<LineChartView> {
               aColor: widget.aColor,
               bColor: widget.bColor,
               hover: _hover,
+              surfaceColor: context.cardBg,
+              borderColor: context.borderCol,
+              inkColor: context.inkCol,
+              mutedColor: context.mutedCol,
             ),
           ),
         ),
@@ -106,12 +112,17 @@ class LinePainter extends CustomPainter {
     required this.aColor,
     required this.bColor,
     required this.hover,
+    required this.surfaceColor,
+    required this.borderColor,
+    required this.inkColor,
+    required this.mutedColor,
   });
   final List<String> labels;
   final List<double> a, b;
   final String aName, bName;
   final Color aColor, bColor;
   final int? hover;
+  final Color surfaceColor, borderColor, inkColor, mutedColor;
 
   static const left = 36.0, right = 10.0, top = 10.0, bottom = 26.0;
 
@@ -127,9 +138,9 @@ class LinePainter extends CustomPainter {
     double x(int i) => left + w * i / (n - 1);
     double y(double v) => top + h - h * (v / maxY);
 
-    const axis = TextStyle(fontSize: 11, color: AppColors.muted);
+    final axis = TextStyle(fontSize: 11, color: mutedColor);
     final grid = Paint()
-      ..color = AppColors.line
+      ..color = borderColor
       ..strokeWidth = 1;
     for (var i = 0; i <= 5; i++) {
       final gy = top + h - h * i / 5;
@@ -167,16 +178,16 @@ class LinePainter extends CustomPainter {
     if (hv != null) {
       final hx = x(hv);
       canvas.drawLine(Offset(hx, top), Offset(hx, top + h),
-          Paint()..color = AppColors.line..strokeWidth = 1.2);
+          Paint()..color = borderColor..strokeWidth = 1.2);
       for (final e in [(a[hv], aColor), (b[hv], bColor)]) {
-        canvas.drawCircle(Offset(hx, y(e.$1)), 6.5, Paint()..color = Colors.white);
+        canvas.drawCircle(Offset(hx, y(e.$1)), 6.5, Paint()..color = surfaceColor);
         canvas.drawCircle(Offset(hx, y(e.$1)), 4.5, Paint()..color = e.$2);
       }
 
-      const ts = TextStyle(fontSize: 12, color: AppColors.ink, fontWeight: FontWeight.w600);
+      final ts = TextStyle(fontSize: 12, color: inkColor, fontWeight: FontWeight.w600);
       final l1 = _tp('$aName  ${a[hv].toStringAsFixed(0)}', ts);
       final l2 = _tp('$bName  ${b[hv].toStringAsFixed(0)}', ts);
-      final l0 = _tp(labels[hv], const TextStyle(fontSize: 11, color: AppColors.muted));
+      final l0 = _tp(labels[hv], TextStyle(fontSize: 11, color: mutedColor));
       final bw = math.max(l0.width, math.max(l1.width, l2.width)) + 40;
       const bh = 76.0;
       var bx = hx + 14;
@@ -184,11 +195,11 @@ class LinePainter extends CustomPainter {
       // ignore: prefer_const_declarations
       final by = top + 6;
       final rrect = RRect.fromRectAndRadius(Rect.fromLTWH(bx, by, bw, bh), const Radius.circular(10));
-      canvas.drawRRect(rrect.shift(const Offset(0, 2)), Paint()..color = Colors.black.withValues(alpha: 0.06));
-      canvas.drawRRect(rrect, Paint()..color = Colors.white);
+      canvas.drawRRect(rrect.shift(const Offset(0, 2)), Paint()..color = Colors.black.withValues(alpha: 0.14));
+      canvas.drawRRect(rrect, Paint()..color = surfaceColor);
       canvas.drawRRect(rrect, Paint()
         ..style = PaintingStyle.stroke
-        ..color = AppColors.line);
+        ..color = borderColor);
       l0.paint(canvas, Offset(bx + 14, by + 8));
       canvas.drawLine(Offset(bx + 14, by + 36), Offset(bx + 26, by + 36), stroke(aColor));
       l1.paint(canvas, Offset(bx + 32, by + 28));
