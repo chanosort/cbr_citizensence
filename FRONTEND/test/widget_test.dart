@@ -105,6 +105,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('citizen trend legend wraps on a narrow card', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(),
+      home: const Scaffold(
+        body: Center(
+          child: SizedBox(width: 146, child: CitizenTrendLegend()),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('citizen analytics fits a wide layout', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;

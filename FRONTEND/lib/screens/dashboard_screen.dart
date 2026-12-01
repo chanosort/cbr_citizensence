@@ -558,7 +558,12 @@ class _CitizenStatsPanel extends StatelessWidget {
                   runSpacing: 20,
                   children: [
                     for (final card in cards)
-                      SizedBox(width: (box.maxWidth - 60) / 2, child: card),
+                      SizedBox(
+                        width: box.maxWidth >= 340
+                            ? (box.maxWidth - 20) / 2
+                            : box.maxWidth,
+                        child: card,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -698,11 +703,7 @@ class _CitizenTrendCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        const Row(children: [
-          _Legend(color: Color(0xFF2F6BDB), label: 'Pending'),
-          SizedBox(width: 16),
-          _Legend(color: Color(0xFF35C2F0), label: 'In Progress'),
-        ]),
+        const CitizenTrendLegend(),
         const SizedBox(height: 12),
         SizedBox(
           height: 260,
@@ -982,11 +983,7 @@ class _TrendCard extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 10),
-        const Row(children: [
-          _Legend(color: Color(0xFF2F6BDB), label: 'Pending'),
-          SizedBox(width: 16),
-          _Legend(color: Color(0xFF35C2F0), label: 'In Progress'),
-        ]),
+        const CitizenTrendLegend(),
         const SizedBox(height: 12),
         SizedBox(
           height: 260,
@@ -1013,11 +1010,36 @@ class _Legend extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 14, height: 4, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(fontSize: 12, color: context.mutedCol)),
-      ]);
+  Widget build(BuildContext context) => Wrap(
+        spacing: 6,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Container(
+            width: 14,
+            height: 4,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Text(label, style: TextStyle(fontSize: 12, color: context.mutedCol)),
+        ],
+      );
+}
+
+class CitizenTrendLegend extends StatelessWidget {
+  const CitizenTrendLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Wrap(
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          _Legend(color: Color(0xFF2F6BDB), label: 'Pending'),
+          _Legend(color: Color(0xFF35C2F0), label: 'In Progress'),
+        ],
+      );
 }
 
 // ---------------------------------------------------------------------------
