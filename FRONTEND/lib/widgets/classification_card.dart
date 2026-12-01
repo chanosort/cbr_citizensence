@@ -65,7 +65,7 @@ class ClassificationCard extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               const HelpTip(
-                message: 'Our AI analyzes your complaint to determine priority and route it to the right office.',
+                message: 'Priority: how urgent your concern is. The system suggests it automatically, so you don\'t need to choose.',
               ),
             ]),
           ),

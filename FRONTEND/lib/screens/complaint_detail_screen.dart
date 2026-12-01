@@ -12,6 +12,7 @@ import '../widgets/app_shell.dart';
 import '../widgets/auth_layout.dart' show MessageBanner, showCenterPromptDialog;
 import '../widgets/chips.dart';
 import '../widgets/classification_card.dart';
+import '../widgets/help_tip.dart';
 
 /// Complaint details + status timeline + staff responses.
 /// Office staff of the assigned office also get the status-update form (EP-07).
@@ -239,7 +240,18 @@ class _Main extends StatelessWidget {
       ],
       _Box(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Wrap(spacing: 8, runSpacing: 6, children: [PriorityChip(c.priority), StatusChip(c.status)]),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              PriorityChip(c.priority),
+              StatusChip(c.status),
+              const HelpTip(
+                message: 'Priority shows urgency; Status shows where your complaint is from Submitted to Resolved.',
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           Text(c.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
           const SizedBox(height: 16),
@@ -338,7 +350,13 @@ class _Main extends StatelessWidget {
       const SizedBox(height: 18),
       _Box(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Status history', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          Row(children: const [
+            Text('Status history', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            SizedBox(width: 6),
+            HelpTip(
+              message: 'Shows every step your complaint has gone through, from filing to resolution.',
+            ),
+          ]),
           const SizedBox(height: 14),
           _Timeline(items: d.history.reversed.toList()),
         ]),

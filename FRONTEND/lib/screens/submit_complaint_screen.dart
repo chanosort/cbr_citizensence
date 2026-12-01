@@ -420,6 +420,14 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           const SizedBox(height: 22),
 
           // ── Description FIRST — NLP reads this to auto-detect category ──
+          Row(children: [
+            const Text('Description', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+            const SizedBox(width: 6),
+            const HelpTip(
+              message: 'Write what happened in English, Tagalog, or Bisaya. Include landmarks or details so staff can act faster.',
+            ),
+          ]),
+          const SizedBox(height: 8),
           TextFormField(
             controller: _desc,
             minLines: 5,
@@ -567,7 +575,17 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
                   decoration: InputDecoration(
                     labelText: 'Barangay / location *',
                     errorText: state.errorText,
-                    suffixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        HelpTip(
+                          message: 'Select the Cabadbaran barangay where the issue happened. Mention purok or landmarks in your description.',
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.search_rounded),
+                        SizedBox(width: 10),
+                      ],
+                    ),
                   ),
                   child: Text(
                     selected?.name ?? 'Tap to search & select barangay (31 barangays)',
@@ -618,6 +636,10 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
               decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(6)),
               child: Text('Optional',
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.mutedCol)),
+            ),
+            const SizedBox(width: 6),
+            const HelpTip(
+              message: 'Optional photo or PDF (max 5MB) showing the issue so city staff can verify it quickly.',
             ),
           ]),
           const SizedBox(height: 4),

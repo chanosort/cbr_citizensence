@@ -11,6 +11,7 @@ import '../providers/dashboard_provider.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/charts.dart';
 import '../widgets/chips.dart';
+import '../widgets/help_tip.dart';
 import '../widgets/onboarding_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -446,8 +447,28 @@ class _RecentCard extends StatelessWidget {
                 Row(children: [
                   Expanded(flex: 3, child: Text('Date', style: head)),
                   Expanded(flex: 4, child: Text('Category', style: head)),
-                  Expanded(flex: 3, child: Text('Priority', style: head)),
-                  Expanded(flex: 3, child: Text('Status', style: head)),
+                  Expanded(
+                    flex: 3,
+                    child: Row(children: [
+                      Text('Priority', style: head),
+                      const SizedBox(width: 4),
+                      const HelpTip(
+                        size: 14,
+                        message: 'How urgent the concern is (Low, Medium, High, or Critical).',
+                      ),
+                    ]),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Row(children: [
+                      Text('Status', style: head),
+                      const SizedBox(width: 4),
+                      const HelpTip(
+                        size: 14,
+                        message: 'Current progress of your complaint from Submitted to Resolved.',
+                      ),
+                    ]),
+                  ),
                 ]),
                 Divider(color: context.borderCol, height: 18),
                 for (final c in complaints) ...[
