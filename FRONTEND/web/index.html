@@ -202,7 +202,7 @@
         if (!el) return;
         el.classList.add('cs-fade-out');
         setTimeout(function () {
-          if (el && el.parentNode) el.parentNode.removeChild(el);
+          if (el && el.isConnected) el.remove();
         }, 210);
       }, { once: true });
     })();
