@@ -56,8 +56,13 @@ class PriorityChip extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
           const SizedBox(width: 6),
-          Text(priority.label,
-              style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12)),
+          Flexible(
+            child: Text(
+              priority.label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ),
         ]),
       ),
     );

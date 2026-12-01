@@ -327,19 +327,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onTap: () => showTermsDialog(context, showAgree: false),
                     ),
 
-                    // 6. Replay Guided Tour Button
-                    const Divider(height: 18),
-                    _SettingsTile(
-                      icon: Icons.help_outline_rounded,
-                      iconColor: context.accentCol,
-                      title: 'Replay Guided Tour',
-                      subtitle: 'Walk through the main features step by step',
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () async {
-                        await GuidedTourController.resetAllForUser(user.id, user.role);
-                        if (context.mounted) context.go(user.role.home);
-                      },
-                    ),
+                    // 6. Replay Guided Tour Button (citizen only)
+                    if (user.role == UserRole.citizen) ...[
+                      const Divider(height: 18),
+                      _SettingsTile(
+                        icon: Icons.help_outline_rounded,
+                        iconColor: context.accentCol,
+                        title: 'Replay Guided Tour',
+                        subtitle: 'Walk through the main features step by step',
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () async {
+                          await GuidedTourController.resetAllForUser(user.id, user.role);
+                          if (context.mounted) context.go(user.role.home);
+                        },
+                      ),
+                    ],
 
                     // 7. About System Button
                     const Divider(height: 18),

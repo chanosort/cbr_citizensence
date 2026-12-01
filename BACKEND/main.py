@@ -84,12 +84,22 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default='citizen')
     office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Email must be verified before the account can log in
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     avatar_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_active_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+class UserAccessLog(Base):
+    __tablename__ = 'citizensense_user_access_logs_tbl'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    target_user_id: Mapped[int] = mapped_column(Integer, index=True)
+    changed_by_id: Mapped[int] = mapped_column(Integer, index=True)
+    action: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 class ComplaintRow(Base):
@@ -263,6 +273,7 @@ def _run_migrations(db_engine):
             'ALTER TABLE citizensense_users_tbl ADD COLUMN failed_login_attempts INTEGER DEFAULT 0',
             'ALTER TABLE citizensense_users_tbl ADD COLUMN locked_until TIMESTAMP',
             'ALTER TABLE citizensense_users_tbl ADD COLUMN last_active_at TIMESTAMP',
+            'ALTER TABLE citizensense_users_tbl ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE',
             'ALTER TABLE citizensense_security_questions_tbl ALTER COLUMN question TYPE VARCHAR(512)',
         ]
         for stmt in alters:
@@ -598,8 +609,8 @@ def current_user(authorization: Optional[str] = Header(default=None), db: Sessio
         raise HTTPException(401, detail={'code': 'UNAUTHORIZED', 'message': 'Please log in.', 'details': {}})
     payload = decode_token(authorization[7:])
     user = db.get(User, int(payload['sub']))
-    if not user or not user.active:
-        raise HTTPException(401, detail={'code': 'UNAUTHORIZED', 'message': 'Account unavailable.', 'details': {}})
+    if not user or not user.active or not user.is_active:
+        raise HTTPException(401, detail={'code': 'ACCOUNT_REVOKED', 'message': 'Your account access has been revoked. Please contact an administrator.', 'details': {}})
     now = datetime.now(timezone.utc)
     last_active = _as_utc(user.last_active_at)
     if last_active is not None and (now - last_active) > timedelta(minutes=IDLE_TIMEOUT_MINUTES):
@@ -695,7 +706,8 @@ def user_json(u):
         'email': u.email,
         'role': u.role,
         'office_id': u.office_id,
-        'active': u.active,
+        'active': bool(u.active and u.is_active),
+        'is_active': bool(u.active and u.is_active),
         'avatar_url': u.avatar_url,
     }
 
@@ -801,6 +813,9 @@ class ChangePasswordIn(BaseModel): current_password: str; new_password: str = Fi
 class MessageIn(BaseModel): message: str = Field(min_length=1, max_length=1000)
 class FeedbackIn(BaseModel): rating: int = Field(ge=1, le=5); comment: Optional[str] = Field(default=None, max_length=500)
 class SetActiveIn(BaseModel): active: bool
+
+class UserAccessActionIn(BaseModel):
+    reason: Optional[str] = Field(default=None, max_length=500)
 class ProfileIn(BaseModel): name: str = Field(min_length=2, max_length=160)
 class EmailChangeRequestIn(BaseModel): current_password: str; new_email: EmailStr
 class EmailChangeConfirmIn(BaseModel): new_email: EmailStr; code: str = Field(min_length=6, max_length=6)
@@ -1028,7 +1043,7 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
             })
 
     # 3. Verify credentials
-    if not user or not verify_password(data.password, user.password_hash) or not user.active:
+    if not user or not verify_password(data.password, user.password_hash):
         db.add(LoginAttempt(ip_address=ip, account=ident, success=False, created_at=now))
         if user:
             user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
@@ -1050,6 +1065,9 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
                 })
         db.commit()
         raise HTTPException(401, detail={'code': 'INVALID_CREDENTIALS', 'message': 'Username/email or password is incorrect.', 'details': {}})
+
+    if not user.active or not user.is_active:
+        raise HTTPException(403, detail={'code': 'ACCOUNT_REVOKED', 'message': 'Your account access has been revoked by an administrator.', 'details': {}})
 
     if not user.email_verified:
         raise HTTPException(403, detail={'code': 'EMAIL_NOT_VERIFIED', 'message': 'Please verify your email before logging in. Check your inbox for the verification code.', 'details': {}})
@@ -2305,6 +2323,50 @@ def set_active(
     db.refresh(target)
     _log_activity(db, user, 'update_user', f'{user.name} updated account for {target.name} ({target.role}).', 'user', target.id)
     return ok({'user': user_json(target), 'message': 'User updated successfully.'})
+
+def _set_citizen_access(user_id: int, grant: bool, reason: Optional[str], admin_user: User, db: Session):
+    require_role(admin_user, 'admin')
+    target = db.get(User, user_id)
+    if not target:
+        raise HTTPException(404, detail={'code': 'NOT_FOUND', 'message': 'User not found.', 'details': {}})
+    if target.role != 'citizen':
+        raise HTTPException(400, detail={'code': 'CITIZEN_ONLY', 'message': 'Grant and revoke access applies to citizen accounts only.', 'details': {}})
+
+    target.is_active = grant
+    target.active = grant
+    clean_reason = (reason or '').strip() or None
+    db.add(UserAccessLog(
+        target_user_id=target.id,
+        changed_by_id=admin_user.id,
+        action='grant' if grant else 'revoke',
+        reason=clean_reason,
+    ))
+    db.commit()
+    db.refresh(target)
+    verb = 'granted' if grant else 'revoked'
+    _log_activity(db, admin_user, f'{verb}_citizen_access', f'{admin_user.name} {verb} access for citizen {target.name}.', 'user', target.id)
+    return ok({
+        'user': user_json(target),
+        'message': f'Access {verb} for {target.name}.',
+    })
+
+@app.post('/api/admin/users/{user_id}/revoke')
+def revoke_citizen_access(
+    user_id: int,
+    data: Optional[UserAccessActionIn] = None,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    return _set_citizen_access(user_id, False, data.reason if data else None, user, db)
+
+@app.post('/api/admin/users/{user_id}/grant')
+def grant_citizen_access(
+    user_id: int,
+    data: Optional[UserAccessActionIn] = None,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    return _set_citizen_access(user_id, True, data.reason if data else None, user, db)
 
 @app.delete('/api/admin/users/{user_id}')
 def delete_staff_user(user_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):

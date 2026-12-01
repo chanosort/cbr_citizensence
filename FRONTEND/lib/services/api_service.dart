@@ -101,6 +101,8 @@ abstract class ApiService {
   Future<ReportData> report(ReportFilter filter); // EP-08
   Future<List<UserRecord>> adminUsers();
   Future<void> setUserActive(int id, bool active);
+  Future<UserRecord> revokeCitizenAccess(int id, {String? reason});
+  Future<UserRecord> grantCitizenAccess(int id, {String? reason});
   Future<void> createStaffUser({
     required String name,
     required String email,
@@ -170,8 +172,8 @@ class HttpApiService implements ApiService {
   final String baseUrl;
   String? _token;
 
-  /// Called when an authenticated request gets 401 (expired token).
-  void Function()? onUnauthorized;
+  /// Called when an authenticated request gets 401 (expired or revoked token).
+  void Function({String? notice})? onUnauthorized;
 
   @override
   void setToken(String? token) => _token = token;
@@ -215,15 +217,20 @@ class HttpApiService implements ApiService {
       return data is Map<String, dynamic> ? data : body;
     }
 
-    if (r.statusCode == 401 && _token != null) onUnauthorized?.call();
-
     final e = body['error'] is Map
         ? Map<String, dynamic>.from(body['error'] as Map)
         : <String, dynamic>{};
+    final code = (e['code'] as String?) ?? 'SERVER_ERROR';
+    final msg = (e['message'] as String?) ?? 'Something went wrong. Please try again.';
+
+    if (r.statusCode == 401 && _token != null) {
+      onUnauthorized?.call(notice: code == 'ACCOUNT_REVOKED' ? msg : null);
+    }
+
     throw ApiException(
       r.statusCode,
-      (e['code'] as String?) ?? 'SERVER_ERROR',
-      (e['message'] as String?) ?? 'Something went wrong. Please try again.',
+      code,
+      msg,
       details: e['details'] is Map
           ? Map<String, dynamic>.from(e['details'] as Map)
           : const <String, dynamic>{},
@@ -452,6 +459,22 @@ class HttpApiService implements ApiService {
   @override
   Future<void> setUserActive(int id, bool active) async {
     await _patch('/api/admin/users/$id', {'active': active});
+  }
+
+  @override
+  Future<UserRecord> revokeCitizenAccess(int id, {String? reason}) async {
+    final res = await _post('/api/admin/users/$id/revoke', {
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    return UserRecord.fromJson(res['user'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<UserRecord> grantCitizenAccess(int id, {String? reason}) async {
+    final res = await _post('/api/admin/users/$id/grant', {
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    return UserRecord.fromJson(res['user'] as Map<String, dynamic>);
   }
 
   @override
@@ -1282,6 +1305,32 @@ class MockApiService implements ApiService {
         }
         u.active = active;
         return;
+      }
+    }
+    throw const ApiException(404, 'NOT_FOUND', 'User not found.');
+  }
+
+  @override
+  Future<UserRecord> revokeCitizenAccess(int id, {String? reason}) =>
+      _setCitizenAccess(id, false);
+
+  @override
+  Future<UserRecord> grantCitizenAccess(int id, {String? reason}) =>
+      _setCitizenAccess(id, true);
+
+  Future<UserRecord> _setCitizenAccess(int id, bool grant) async {
+    await _lag(300);
+    final me = _need();
+    if (me.role != UserRole.admin) {
+      throw const ApiException(403, 'FORBIDDEN', 'Only administrators can manage users.');
+    }
+    for (final u in _users) {
+      if (u.id == id) {
+        if (u.role != UserRole.citizen) {
+          throw const ApiException(400, 'CITIZEN_ONLY', 'Grant and revoke access applies to citizen accounts only.');
+        }
+        u.active = grant;
+        return UserRecord(u.id, u.name, u.email, u.role, u.officeId, u.active, isActive: u.active);
       }
     }
     throw const ApiException(404, 'NOT_FOUND', 'User not found.');

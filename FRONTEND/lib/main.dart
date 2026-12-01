@@ -22,7 +22,9 @@ Future<void> main() async {
   final ApiService api = kUseMockApi ? MockApiService() : HttpApiService(kApiBaseUrl);
   final auth = AuthProvider(api);
   final theme = ThemeProvider();
-  if (api is HttpApiService) api.onUnauthorized = auth.logout;
+  if (api is HttpApiService) {
+    api.onUnauthorized = ({String? notice}) => auth.logout(notice: notice);
+  }
   // Render immediately; restore auth/theme in the background without blocking runApp.
   runApp(CitizenSenseApp(api: api, auth: auth, theme: theme));
   unawaited(Future.wait([auth.restore(), theme.restore()]));

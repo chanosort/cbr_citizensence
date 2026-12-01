@@ -51,6 +51,7 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
   List<UserRecord>? _users;
   String? _error;
   UserRole? _role;
+  final Set<int> _busyIds = <int>{};
 
   @override
   bool get wantKeepAlive => true;
@@ -80,27 +81,100 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
     }
   }
 
-  Future<void> _toggle(UserRecord u, bool active) async {
+  Future<void> _confirmCitizenAccess(UserRecord u, {required bool grant}) async {
+    final reasonCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: ctx.cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          grant ? 'Grant Citizen Access?' : 'Revoke Citizen Access?',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                grant
+                    ? 'Restore login and app access for ${u.name} (${u.email})?'
+                    : 'Block ${u.name} (${u.email}) from logging in and sign out active sessions? Their complaints and history will stay intact.',
+                style: TextStyle(color: ctx.mutedCol, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 2,
+                maxLength: 200,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (optional)',
+                  hintText: 'Add a short note for the access log',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: grant ? AppColors.forest : AppColors.star,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(grant ? 'Grant Access' : 'Revoke Access'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyIds.add(u.id));
     final api = context.read<ApiService>();
     try {
-      await api.setUserActive(u.id, active);
-      _load();
+      if (grant) {
+        await api.grantCitizenAccess(u.id, reason: reason);
+      } else {
+        await api.revokeCitizenAccess(u.id, reason: reason);
+      }
+      await _load();
       if (mounted) {
         await showCenterPromptDialog(
           context,
-          title: active ? 'User Activated' : 'User Deactivated',
-          message: '${u.name} has been ${active ? 'activated' : 'deactivated'}.',
+          title: grant ? 'Access Granted' : 'Access Revoked',
+          message: grant
+              ? '${u.name} can now log in again.'
+              : '${u.name} has been blocked from logging in and existing sessions are invalidated.',
         );
       }
     } on ApiException catch (e) {
       if (mounted) {
         await showCenterPromptDialog(
           context,
-          title: 'Update Failed',
-          message: e.message,
+          title: 'Action Failed',
+          message: e.displayMessage,
           good: false,
         );
       }
+    } catch (_) {
+      if (mounted) {
+        await showCenterPromptDialog(
+          context,
+          title: 'Action Failed',
+          message: 'Could not update citizen access. Please try again.',
+          good: false,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(u.id));
     }
   }
 
@@ -165,15 +239,23 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
             ),
             child: Row(children: [
               CircleAvatar(
-                backgroundColor: u.active ? AppColors.navy : context.mutedCol,
+                backgroundColor: u.isActive ? AppColors.navy : context.mutedCol,
                 child: Text(AppUser(id: u.id, name: u.name, email: u.email, role: u.role).initials,
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(u.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                  Text(u.email, style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
+                  Row(children: [
+                    Flexible(
+                      child: Text(u.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                    if (u.role == UserRole.citizen) ...[
+                      const SizedBox(width: 8),
+                      _AccessStatusChip(isActive: u.isActive),
+                    ],
+                  ]),
+                  Text(u.email, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.mutedCol, fontSize: 12.5)),
                   const SizedBox(height: 4),
                   Text(
                     u.role == UserRole.staff && u.officeId != null
@@ -183,16 +265,46 @@ class _UsersTabState extends State<_UsersTab> with AutomaticKeepAliveClientMixin
                   ),
                 ]),
               ),
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                Switch(
-                  value: u.active,
-                  onChanged: u.email == me?.email ? null : (v) => _toggle(u, v),
-                ),
-                Text(u.active ? 'Active' : 'Disabled', style: TextStyle(fontSize: 11, color: context.mutedCol)),
-              ]),
+              if (u.role == UserRole.citizen && u.email != me?.email) ...[
+                const SizedBox(width: 8),
+                _busyIds.contains(u.id)
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                    : OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: u.isActive ? AppColors.star : AppColors.forest,
+                          side: BorderSide(color: u.isActive ? AppColors.star : AppColors.forest),
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        onPressed: () => _confirmCitizenAccess(u, grant: !u.isActive),
+                        child: Text(u.isActive ? 'Revoke' : 'Grant', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      ),
+              ],
             ]),
           ),
       ],
+    );
+  }
+}
+
+class _AccessStatusChip extends StatelessWidget {
+  const _AccessStatusChip({required this.isActive});
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = isActive ? AppColors.forest : AppColors.star;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        isActive ? 'Active' : 'Revoked',
+        style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }

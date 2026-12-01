@@ -49,51 +49,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _startTour({bool force = false}) {
     if (!mounted) return;
     final user = context.read<AuthProvider>().user;
-    if (user == null) return;
-    final role = user.role;
-    final steps = TourCopy.dashboardStepsFor(role);
+    if (user == null || user.role != UserRole.citizen) return;
+    const steps = TourCopy.citizenDashboardSteps;
 
-    final List<TourTargetSpec> specs;
-    switch (role) {
-      case UserRole.citizen:
-        specs = [
-          TourTargetSpec(step: steps[0], key: _submitBtnKey, align: ContentAlign.bottom),
-          TourTargetSpec(step: steps[1], key: _navMyComplaintsKey, align: ContentAlign.right),
-          TourTargetSpec(step: steps[2], key: _recentKey, align: ContentAlign.top),
-          TourTargetSpec(
-            step: steps[3],
-            key: _menuKey.currentContext != null ? _menuKey : _profileKey,
-            align: ContentAlign.bottom,
-          ),
-          TourTargetSpec(step: steps[4], key: _helpKey, align: ContentAlign.bottom),
-        ];
-      case UserRole.staff:
-        specs = [
-          TourTargetSpec(step: steps[0], key: _navAssignedKey, align: ContentAlign.right),
-          TourTargetSpec(step: steps[1], key: _statsKey, align: ContentAlign.bottom),
-          TourTargetSpec(step: steps[2], key: _recentKey, align: ContentAlign.top),
-          TourTargetSpec(
-            step: steps[3],
-            key: _menuKey.currentContext != null ? _menuKey : _helpKey,
-            align: ContentAlign.bottom,
-          ),
-        ];
-      case UserRole.admin:
-        specs = [
-          TourTargetSpec(step: steps[0], key: _statsKey, align: ContentAlign.bottom),
-          TourTargetSpec(step: steps[1], key: _navReportsKey, align: ContentAlign.right),
-          TourTargetSpec(step: steps[2], key: _navUsersKey, align: ContentAlign.right),
-          TourTargetSpec(
-            step: steps[3],
-            key: _menuKey.currentContext != null ? _menuKey : _helpKey,
-            align: ContentAlign.bottom,
-          ),
-        ];
-    }
+    final specs = [
+      TourTargetSpec(step: steps[0], key: _submitBtnKey, align: ContentAlign.bottom),
+      TourTargetSpec(step: steps[1], key: _navMyComplaintsKey, align: ContentAlign.right),
+      TourTargetSpec(step: steps[2], key: _recentKey, align: ContentAlign.top),
+      TourTargetSpec(
+        step: steps[3],
+        key: _menuKey.currentContext != null ? _menuKey : _profileKey,
+        align: ContentAlign.bottom,
+      ),
+      TourTargetSpec(step: steps[4], key: _helpKey, align: ContentAlign.bottom),
+    ];
 
     GuidedTourController.startIfNeeded(
       context,
-      flagKey: GuidedTourController.dashboardFlagKey(user.id, role),
+      flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
       specs: specs,
       force: force,
     );
@@ -150,7 +123,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         'Reports': _navReportsKey,
         'Users & Offices': _navUsersKey,
       },
-      onReplayTour: () => _startTour(force: true),
+      onReplayTour: user?.role == UserRole.citizen ? () => _startTour(force: true) : null,
       child: body,
     );
   }

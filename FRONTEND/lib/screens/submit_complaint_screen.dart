@@ -74,7 +74,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
   void _startFormTour({bool force = false}) {
     if (!mounted) return;
     final user = context.read<AuthProvider>().user;
-    if (user == null) return;
+    if (user == null || user.role != UserRole.citizen) return;
     const steps = TourCopy.submitComplaintSteps;
     GuidedTourController.startIfNeeded(
       context,
