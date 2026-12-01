@@ -450,6 +450,9 @@ class _ChangePasswordInlineFormState extends State<_ChangePasswordInlineForm> {
   final _new = TextEditingController();
   final _confirm = TextEditingController();
   bool _saving = false;
+  bool _showCurrent = false;
+  bool _showNew = false;
+  bool _showConfirm = false;
   String? _error;
   String? _ok;
 
@@ -513,30 +516,50 @@ class _ChangePasswordInlineFormState extends State<_ChangePasswordInlineForm> {
             if (_ok != null) ...[MessageBanner(message: _ok!, good: true), const SizedBox(height: 12)],
             TextFormField(
               controller: _current,
-              obscureText: true,
+              obscureText: !_showCurrent,
               autofillHints: const [AutofillHints.password],
-              decoration: const InputDecoration(labelText: 'Current password'),
+              decoration: InputDecoration(
+                labelText: 'Current password',
+                suffixIcon: IconButton(
+                  tooltip: _showCurrent ? 'Hide password' : 'Show password',
+                  onPressed: () => setState(() => _showCurrent = !_showCurrent),
+                  icon: Icon(_showCurrent ? Icons.visibility_off : Icons.visibility),
+                ),
+              ),
               validator: (v) => (v ?? '').isEmpty ? 'Enter your current password.' : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _new,
-              obscureText: true,
+              obscureText: !_showNew,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'New password',
                 helperText: kPasswordRuleHint,
                 helperMaxLines: 3,
                 errorMaxLines: 3,
+                suffixIcon: IconButton(
+                  tooltip: _showNew ? 'Hide password' : 'Show password',
+                  onPressed: () => setState(() => _showNew = !_showNew),
+                  icon: Icon(_showNew ? Icons.visibility_off : Icons.visibility),
+                ),
               ),
               validator: (v) => validatePassword(v, strict: true),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _confirm,
-              obscureText: true,
+              obscureText: !_showConfirm,
               autofillHints: const [AutofillHints.newPassword],
-              decoration: const InputDecoration(labelText: 'Confirm new password', errorMaxLines: 2),
+              decoration: InputDecoration(
+                labelText: 'Confirm new password',
+                errorMaxLines: 2,
+                suffixIcon: IconButton(
+                  tooltip: _showConfirm ? 'Hide password' : 'Show password',
+                  onPressed: () => setState(() => _showConfirm = !_showConfirm),
+                  icon: Icon(_showConfirm ? Icons.visibility_off : Icons.visibility),
+                ),
+              ),
               validator: (v) => v != _new.text ? 'Passwords do not match.' : null,
             ),
             const SizedBox(height: 14),
