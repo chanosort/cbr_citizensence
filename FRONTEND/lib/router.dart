@@ -47,7 +47,7 @@ Page<void> _noTransition(GoRouterState state, Widget child) =>
 Page<void> _fadeTransition(GoRouterState state, Widget child) =>
     CustomTransitionPage<void>(
       key: state.pageKey,
-      transitionDuration: const Duration(milliseconds: 600),
+      transitionDuration: const Duration(milliseconds: 120),
       child: child,
       transitionsBuilder: (_, animation, __, c) =>
           FadeTransition(opacity: animation, child: c),

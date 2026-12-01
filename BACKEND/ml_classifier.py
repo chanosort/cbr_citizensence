@@ -100,6 +100,8 @@ NLP_CATEGORIES: Dict[str, Tuple[int, int, List[str]]] = {
         'maraming lamok', 'health', 'hospital', 'clinic', 'medicine', 'disease', 'illness',
         'dog bite', 'stray dog', 'stray dogs', 'food safety', 'contamination', 'unsanitary',
         'pest', 'rodent', 'mosquito', 'public health', 'dead animal', 'diarrhea', 'outbreak',
+        'appointment', 'checkup', 'consultation', 'patient', 'nurse', 'doctor', 'rushed',
+        'waiting hours', 'long wait', 'emergency room',
     ]),
     'Peace, Order & Public Safety': (6, 6, [
         'kawat', 'kawatan', 'tulis', 'holdap', 'away', 'kagubot', 'sinumbagay', 'dunggab',
@@ -141,6 +143,8 @@ NLP_CATEGORIES: Dict[str, Tuple[int, int, List[str]]] = {
         'tanggapan ng mayor', 'suhestiyon', 'illegal vendor', 'business permit',
         'mayor office', 'barangay official', 'general inquiry', 'city hall feedback',
         'other concern', 'illegal vending', 'consumer complaint', 'business complaint',
+        'customer service', 'shipping', 'package', 'delivery', 'slow service', 'rude staff',
+        'clearance', 'certificate', 'office delay', 'front desk', 'automated replies',
     ]),
 }
 
@@ -556,8 +560,8 @@ class HybridComplaintClassifier:
         best_cat = max(cat_probs, key=lambda c: cat_probs[c])
         ml_top_prob = float(cat_probs.get(best_cat, 0.0))
 
-        # Step 3: Prohibited / Invalid handling (keyword rule OR ML prohibited class)
-        ml_prohibited = (best_cat == PROHIBITED_CLASS and ml_top_prob >= 0.45)
+        # Step 3: Prohibited / Invalid handling (keyword rule OR high-confidence ML prohibited class)
+        ml_prohibited = (best_cat == PROHIBITED_CLASS and ml_top_prob >= 0.78)
         flagged = bool(rule_flagged or ml_prohibited)
         if rule_flagged:
             flag_reason = rule_reason
@@ -566,9 +570,19 @@ class HybridComplaintClassifier:
         else:
             flag_reason = ''
 
-        # Pick best valid civic category for display / fallback
+        # Pick best valid civic category: keyword match first if ML was uncertain/prohibited
+        kw_counts = {
+            cat_name: sum(1 for _, pat, _ in pats if pat.search(lower))
+            for cat_name, pats in self._cat_patterns.items()
+        }
+        best_kw_cat = max(kw_counts, key=lambda c: kw_counts[c]) if kw_counts else 'Other Concerns'
+        best_kw_hits = kw_counts.get(best_kw_cat, 0)
+
         civic_probs = {k: v for k, v in cat_probs.items() if k in NLP_CATEGORIES}
-        best_civic_cat = max(civic_probs, key=lambda c: civic_probs[c]) if civic_probs else 'Other Concerns'
+        if best_cat == PROHIBITED_CLASS or ml_top_prob < 0.35:
+            best_civic_cat = best_kw_cat if best_kw_hits > 0 else 'Other Concerns'
+        else:
+            best_civic_cat = max(civic_probs, key=lambda c: civic_probs[c]) if civic_probs else 'Other Concerns'
         detected_cat_id, default_office_id, _ = NLP_CATEGORIES[best_civic_cat]
 
         final_cat_id = category_id if (category_id and category_id in _CAT_ID_TO_NAME) else detected_cat_id
@@ -593,6 +607,11 @@ class HybridComplaintClassifier:
             assigned_offices = []
             primary_office_id = None
             co_office_ids: List[int] = []
+        elif (best_cat == PROHIBITED_CLASS or ml_top_prob < 0.35) and best_kw_hits > 0:
+            # When ML fell back to keyword category, route to that category's default office
+            assigned_offices = [default_office_id]
+            primary_office_id = default_office_id
+            co_office_ids = []
         else:
             sorted_offices = sorted(office_probs.items(), key=lambda kv: kv[1], reverse=True)
             assigned_offices = [oid for oid, p in sorted_offices if p >= ml_thresh]

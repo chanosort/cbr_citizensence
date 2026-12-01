@@ -20,7 +20,7 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  static const int _totalMs = 5000;
+  static const int _totalMs = 40;
 
   late final AnimationController _ctrl;
   late final Animation<double> _cProgress;
