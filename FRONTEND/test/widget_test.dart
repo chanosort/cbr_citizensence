@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cbr_citizensense/core/constants.dart';
 import 'package:cbr_citizensense/core/theme.dart';
+import 'package:cbr_citizensense/models/models.dart';
 import 'package:cbr_citizensense/providers/auth_provider.dart';
 import 'package:cbr_citizensense/providers/dashboard_provider.dart';
 import 'package:cbr_citizensense/providers/theme_provider.dart';
@@ -42,6 +43,98 @@ Widget _wrapWithProviders({
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  CitizenDashboardStats sampleCitizenStats({double? rating = 4.2, int total = 10}) =>
+      CitizenDashboardStats(
+        totalComplaints: total,
+        pending: 3,
+        inProgress: 2,
+        solved: 5,
+        pendingDelta: 10,
+        inProgressDelta: -5,
+        solvedDelta: 25,
+        serviceLevelPercent: 50,
+        target: 75,
+        feedbackAverage: rating,
+        feedbackCount: rating == null ? 0 : 2,
+        daily: List.generate(14, (i) => CitizenDashboardDay(
+          date: DateTime(2026, 11, 18).add(Duration(days: i)),
+          pending: i == 13 ? 3 : 0,
+          inProgress: i == 12 ? 2 : 0,
+        )),
+      );
+
+  Widget citizenAnalytics({
+    CitizenDashboardStats? stats,
+    bool loading = false,
+    String? error,
+    bool hasComplaints = true,
+    VoidCallback? onRetry,
+  }) => MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CitizenAnalyticsSection(
+              stats: stats,
+              loading: loading,
+              error: error,
+              days: 14,
+              hasComplaints: hasComplaints,
+              onRetry: onRetry ?? () {},
+              onRangeChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+  testWidgets('citizen analytics shows loading placeholders', (tester) async {
+    await tester.pumpWidget(citizenAnalytics(loading: true));
+    expect(find.byKey(const Key('citizen-analytics-skeleton')), findsOneWidget);
+  });
+
+  testWidgets('citizen analytics fits a narrow layout', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats()));
+    expect(find.text('Total Complaints'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('citizen analytics fits a wide layout', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats()));
+    expect(find.text('Pending'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('citizen analytics shows the no complaints state', (tester) async {
+    await tester.pumpWidget(citizenAnalytics(
+      stats: sampleCitizenStats(total: 0),
+      hasComplaints: false,
+    ));
+    expect(find.text('You have no complaints yet. Tap Submit a complaint to start.'), findsOneWidget);
+  });
+
+  testWidgets('citizen analytics handles no ratings', (tester) async {
+    await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats(rating: null)));
+    expect(find.text('No ratings yet'), findsOneWidget);
+    expect(find.text('Rate your resolved complaints to see your average here.'), findsOneWidget);
+    expect(find.text('NaN'), findsNothing);
+  });
+
+  testWidgets('citizen analytics error state retries', (tester) async {
+    var retried = false;
+    await tester.pumpWidget(citizenAnalytics(
+      error: 'Analytics unavailable',
+      onRetry: () => retried = true,
+    ));
+    expect(find.text('Analytics unavailable'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    expect(retried, isTrue);
   });
 
   testWidgets('Login page hides How it Works and shows login fields', (tester) async {
