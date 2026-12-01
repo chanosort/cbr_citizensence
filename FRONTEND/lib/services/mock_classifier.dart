@@ -71,7 +71,8 @@ class MockClassifier {
       'pagtatae', 'food poisoning', 'sirang pagkain',
       // English
       'health', 'hospital', 'clinic', 'health center', 'medicine', 'dengue', 'fever',
-      'disease', 'illness', 'rabies', 'dog bite', 'stray dog', 'food poisoning', 'contamination'
+      'disease', 'illness', 'rabies', 'dog bite', 'stray dog', 'food poisoning', 'contamination',
+      'appointment', 'checkup', 'consultation', 'patient', 'nurse', 'doctor',
     ],
     6: [
       // Cebuano
@@ -123,7 +124,8 @@ class MockClassifier {
       // Tagalog
       'tanggapan ng mayor', 'reklamo sa barangay', 'kapitan', 'opisyal', 'suhestiyon',
       // English
-      'mayor office', 'barangay official', 'general inquiry', 'city hall feedback', 'other concern'
+      'mayor office', 'barangay official', 'general inquiry', 'city hall feedback', 'other concern',
+      'customer service', 'shipping', 'package', 'delivery', 'slow service', 'clearance', 'permit',
     ],
   };
 
@@ -165,7 +167,7 @@ class MockClassifier {
     for (final entry in _categoryKeywords.entries) {
       int score = 0;
       for (final kw in entry.value) {
-        if (text.contains(kw)) {
+        if (RegExp('\\b${RegExp.escape(kw)}\\b').hasMatch(text)) {
           score += kw.split(' ').length; // multi-word keywords score higher
         }
       }

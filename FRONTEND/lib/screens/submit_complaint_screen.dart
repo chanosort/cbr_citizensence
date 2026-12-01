@@ -478,7 +478,7 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
           ),
 
           // ── NLP auto-detection hint ────────────────────────────────────
-          if (_categoryId != null && !_categoryManuallySet) ...[
+          if (_categoryId != null && !_categoryManuallySet && !(_result?.isJoke ?? false)) ...[
             Builder(builder: (context) {
               final isDark = context.isDark;
               final isMulti = _result != null && _result!.coOfficeIds.isNotEmpty;
