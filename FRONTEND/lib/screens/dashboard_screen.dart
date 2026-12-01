@@ -407,14 +407,8 @@ class _CitizenStatsPanel extends StatelessWidget {
 
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 960;
-      final ring = _ServiceRing(
-        level: stats.serviceLevelPercent,
-        target: stats.target,
-        titleTrailing: const HelpTip(
-          message:
-              'The share of your complaints that were solved. Target is 75%.',
-        ),
-      );
+      final complaintTotal =
+          _CitizenComplaintTotal(total: stats.totalComplaints);
       final feedback = Column(mainAxisSize: MainAxisSize.min, children: [
         const Wrap(
             alignment: WrapAlignment.center,
@@ -458,7 +452,7 @@ class _CitizenStatsPanel extends StatelessWidget {
                 Expanded(
                   flex: 5,
                   child: Row(children: [
-                    Expanded(child: Center(child: ring)),
+                    Expanded(child: Center(child: complaintTotal)),
                     Expanded(child: Center(child: feedback)),
                   ]),
                 ),
@@ -480,7 +474,7 @@ class _CitizenStatsPanel extends StatelessWidget {
                   runSpacing: 20,
                   alignment: WrapAlignment.center,
                   children: [
-                    ring,
+                    complaintTotal,
                     SizedBox(width: 190, child: Center(child: feedback))
                   ],
                 ),
@@ -488,6 +482,26 @@ class _CitizenStatsPanel extends StatelessWidget {
       );
     });
   }
+}
+
+class _CitizenComplaintTotal extends StatelessWidget {
+  const _CitizenComplaintTotal({required this.total});
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.assignment_outlined, size: 46, color: context.accentCol),
+          const SizedBox(height: 8),
+          const Text('Total Complaints',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('All time', style: TextStyle(color: context.mutedCol, fontSize: 12)),
+          const SizedBox(height: 6),
+          Text('$total',
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+        ],
+      );
 }
 
 class _CitizenFeedback extends StatelessWidget {
@@ -771,9 +785,8 @@ class _StatBlock extends StatelessWidget {
 }
 
 class _ServiceRing extends StatelessWidget {
-  const _ServiceRing({required this.level, required this.target, this.titleTrailing});
+  const _ServiceRing({required this.level, required this.target});
   final double level, target;
-  final Widget? titleTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -792,13 +805,7 @@ class _ServiceRing extends StatelessWidget {
           ),
         ),
         Column(mainAxisSize: MainAxisSize.min, children: [
-          if (titleTrailing == null)
-            const Text('Service Level', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5))
-          else
-            Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              const Text('Service Level', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-              titleTrailing!,
-            ]),
+          const Text('Service Level', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
           const SizedBox(height: 2),
           Text('${level.toStringAsFixed(1)}%',
               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),

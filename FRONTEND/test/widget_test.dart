@@ -98,7 +98,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats()));
-    expect(find.text('Total Complaints'), findsOneWidget);
+    expect(find.text('Total Complaints'), findsNWidgets(2));
+    expect(find.text('Service Level'), findsNothing);
+    expect(find.textContaining('Target'), findsNothing);
+    expect(find.text('10'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
