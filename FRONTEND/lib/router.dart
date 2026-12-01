@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show Page, ValueKey, Widget;
+import 'package:flutter/widgets.dart' show FadeTransition, Page, ValueKey, Widget;
 import 'package:go_router/go_router.dart';
 
 import 'core/constants.dart';
@@ -13,6 +13,7 @@ import 'screens/misc_screens.dart';
 import 'screens/register_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/submit_complaint_screen.dart';
 import 'screens/users_offices_screen.dart';
 
@@ -20,9 +21,29 @@ import 'screens/users_offices_screen.dart';
 Page<void> _noTransition(GoRouterState state, Widget child) =>
     NoTransitionPage<void>(key: state.pageKey, child: child);
 
+Page<void> _fadeTransition(GoRouterState state, Widget child) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 600),
+      child: child,
+      transitionsBuilder: (_, animation, __, c) =>
+          FadeTransition(opacity: animation, child: c),
+    );
+
 /// Routes follow the Activity 6 navigation plan. The redirect is the client-side
 /// guard; the Flask API still re-checks the JWT and role on every request.
-GoRouter buildRouter(AuthProvider auth) {
+GoRouter buildRouter(AuthProvider auth, {bool showSplash = true}) {
+  var splashDone = !showSplash;
+  var justLeftSplash = false;
+
+  Page<void> page(GoRouterState state, Widget child) {
+    if (justLeftSplash) {
+      justLeftSplash = false;
+      return _fadeTransition(state, child);
+    }
+    return _noTransition(state, child);
+  }
+
   // path -> the only role allowed to open it
   const roleOnly = {
     '/citizen/dashboard': UserRole.citizen,
@@ -47,11 +68,23 @@ GoRouter buildRouter(AuthProvider auth) {
   };
 
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: showSplash ? '/' : '/login',
     refreshListenable: auth,
     redirect: (context, state) {
       final loc = state.matchedLocation;
       final user = auth.user;
+
+      if (!splashDone) {
+        if (loc == '/') return '/splash';
+        if (loc == '/splash') return null;
+        // Deep link or browser refresh on a non-root route: skip splash.
+        splashDone = true;
+      }
+
+      if (loc == '/splash') {
+        return user == null ? '/login' : user.role.home;
+      }
+
       final onPublicPage = publicPaths.any((p) => loc == p || loc.startsWith('$p?') || loc.startsWith('$p/'));
 
       if (user == null) return onPublicPage ? null : '/login';
@@ -64,8 +97,22 @@ GoRouter buildRouter(AuthProvider auth) {
     },
     routes: [
       GoRoute(
-        path: '/login',
+        path: '/splash',
         pageBuilder: (c, s) => _noTransition(
+          s,
+          SplashScreen(
+            onFinished: () {
+              splashDone = true;
+              justLeftSplash = true;
+              final u = auth.user;
+              c.go(u == null ? '/login' : u.role.home);
+            },
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/login',
+        pageBuilder: (c, s) => page(
           s,
           LoginScreen(
             justRegistered: s.uri.queryParameters['registered'] == '1',
@@ -103,15 +150,15 @@ GoRouter buildRouter(AuthProvider auth) {
       // ── App screens ────────────────────────────────────────────────────
       GoRoute(
         path: '/citizen/dashboard',
-        pageBuilder: (c, s) => _noTransition(s, const DashboardScreen()),
+        pageBuilder: (c, s) => page(s, const DashboardScreen()),
       ),
       GoRoute(
         path: '/staff/dashboard',
-        pageBuilder: (c, s) => _noTransition(s, const DashboardScreen()),
+        pageBuilder: (c, s) => page(s, const DashboardScreen()),
       ),
       GoRoute(
         path: '/admin/dashboard',
-        pageBuilder: (c, s) => _noTransition(s, const DashboardScreen()),
+        pageBuilder: (c, s) => page(s, const DashboardScreen()),
       ),
       GoRoute(
         path: '/submit-complaint',

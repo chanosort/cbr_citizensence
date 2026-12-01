@@ -16,6 +16,8 @@ dependencies:
   google_fonts: ^6.2.1
   file_picker: ^8.1.2
   shared_preferences: ^2.3.2
+  tutorial_coach_mark: ^1.2.11
+  flutter_native_splash: ^2.4.1
 
 dev_dependencies:
   flutter_test:
@@ -29,3 +31,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+
+flutter_native_splash:
+  color: "#0A3A8C"
+  image: assets/images/app_logo.png
+  android_12:
+    color: "#0A3A8C"
+    image: assets/images/app_logo.png
