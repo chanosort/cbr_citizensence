@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
@@ -75,7 +77,7 @@ class GuidedTourController {
 
     if (mountedSpecs.isEmpty) return;
 
-    // Ensure the first target is visible before starting.
+    // Scroll the first target into view (alignment ~0.25 leaves room below).
     await _ensureVisible(mountedSpecs.first.key);
     if (!context.mounted) return;
 
@@ -99,8 +101,16 @@ class GuidedTourController {
           enableTargetTab: false,
           contents: [
             TargetContent(
-              align: spec.align,
-              builder: (ctx, controller) => _TourBubble(
+              align: ContentAlign.custom,
+              padding: EdgeInsets.zero,
+              customPosition: CustomTargetContentPosition(
+                top: 0,
+                bottom: 0,
+                left: 0,
+                right: 0,
+              ),
+              builder: (ctx, controller) => _PositionedTourBubble(
+                targetKey: spec.key,
                 title: spec.step.title,
                 description: spec.step.description,
                 stepCounter: '$stepNumber of $total',
@@ -143,11 +153,118 @@ class GuidedTourController {
         ctx,
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeInOut,
-        alignment: 0.35,
+        alignment: 0.25,
       );
     } catch (_) {
       // Target may not be inside a Scrollable; ignore safely.
     }
+  }
+}
+
+/// Computes responsive horizontal/vertical placement inside SafeArea on every
+/// build (including window resize and orientation change).
+class _PositionedTourBubble extends StatelessWidget {
+  const _PositionedTourBubble({
+    required this.targetKey,
+    required this.title,
+    required this.description,
+    required this.stepCounter,
+    required this.primaryLabel,
+    required this.onPrimary,
+    required this.onSkip,
+  });
+
+  final GlobalKey targetKey;
+  final String title;
+  final String description;
+  final String stepCounter;
+  final String primaryLabel;
+  final VoidCallback onPrimary;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final screenW = mq.size.width;
+    final screenH = mq.size.height;
+    final safeTop = mq.padding.top + 12.0;
+    final safeBottom = math.max(mq.padding.bottom, mq.viewInsets.bottom) + 16.0;
+    final safeH = math.max(140.0, screenH - safeTop - safeBottom);
+
+    final bubbleW = math.min(screenW - 32.0, 360.0).clamp(180.0, 360.0);
+    final textScale = mq.textScaler.scale(1.0).clamp(1.0, 1.3);
+    final maxAllowedH = math.min(safeH, math.max(200.0, screenH * 0.60));
+    final estimatedBubbleH = math.min(230.0 * textScale, maxAllowedH);
+
+    Rect? targetRect;
+    final ctx = targetKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      final ro = ctx.findRenderObject();
+      if (ro is RenderBox && ro.hasSize) {
+        final topLeft = ro.localToGlobal(Offset.zero);
+        targetRect = topLeft & ro.size;
+      }
+    }
+
+    // Horizontal alignment: near target on desktop, centered on phones, clamped to >= 16px margin.
+    final double rawLeft = (screenW >= 720 && targetRect != null)
+        ? targetRect.left
+        : (screenW - bubbleW) / 2.0;
+    final maxLeft = math.max(16.0, screenW - bubbleW - 16.0);
+    final left = rawLeft.clamp(16.0, maxLeft);
+
+    // Vertical placement: default below target (+12px gap); else above; else pin to bottom SafeArea.
+    double? topPos;
+    double? bottomPos;
+    double bubbleMaxH = maxAllowedH;
+
+    if (targetRect != null) {
+      final belowTop = targetRect.bottom + 12.0;
+      final spaceBelow = (screenH - safeBottom) - belowTop;
+      final spaceAbove = (targetRect.top - 12.0) - safeTop;
+
+      if (spaceBelow >= estimatedBubbleH) {
+        topPos = belowTop.clamp(safeTop, math.max(safeTop, screenH - safeBottom - 120.0));
+        bubbleMaxH = math.min(spaceBelow, maxAllowedH);
+      } else if (spaceAbove >= estimatedBubbleH) {
+        bottomPos = (screenH - (targetRect.top - 12.0)).clamp(safeBottom, screenH - safeTop - 120.0);
+        bubbleMaxH = math.min(spaceAbove, maxAllowedH);
+      } else {
+        bottomPos = safeBottom;
+        bubbleMaxH = maxAllowedH;
+      }
+    } else {
+      bottomPos = safeBottom;
+    }
+
+    return SizedBox(
+      width: screenW,
+      height: screenH,
+      child: Stack(
+        children: [
+          Positioned(
+            left: left,
+            top: topPos,
+            bottom: bottomPos,
+            width: bubbleW,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 360,
+                maxHeight: math.max(120.0, bubbleMaxH),
+              ),
+              child: _TourBubble(
+                title: title,
+                description: description,
+                stepCounter: stepCounter,
+                primaryLabel: primaryLabel,
+                onPrimary: onPrimary,
+                onSkip: onSkip,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -170,9 +287,10 @@ class _TourBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
+    return Material(
+      color: Colors.transparent,
       child: Container(
+        key: const ValueKey('tour_bubble_card'),
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -221,25 +339,36 @@ class _TourBubble extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              style: const TextStyle(
-                color: Color(0xFF0F172A),
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
             const SizedBox(height: 6),
-            Text(
-              description,
-              style: const TextStyle(
-                color: Color(0xFF334155),
-                fontSize: 14.5,
-                height: 1.45,
+            Flexible(
+              fit: FlexFit.loose,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      description,
+                      style: const TextStyle(
+                        color: Color(0xFF334155),
+                        fontSize: 14.5,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(

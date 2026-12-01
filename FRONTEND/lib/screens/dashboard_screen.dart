@@ -177,9 +177,11 @@ class _Content extends StatelessWidget {
     final isCitizen = user.role == UserRole.citizen;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 900;
-      final recent = KeyedSubtree(
-        key: recentKey,
-        child: _RecentCard(complaints: data.recent, isCitizen: isCitizen, listRoute: user.role.listRoute),
+      final recent = _RecentCard(
+        headerKey: recentKey,
+        complaints: data.recent,
+        isCitizen: isCitizen,
+        listRoute: user.role.listRoute,
       );
       final cats = _CategoryCard(shares: data.categories);
       return ListView(
@@ -510,7 +512,8 @@ class _Legend extends StatelessWidget {
 // Recent complaints + category bars
 // ---------------------------------------------------------------------------
 class _RecentCard extends StatelessWidget {
-  const _RecentCard({required this.complaints, required this.isCitizen, required this.listRoute});
+  const _RecentCard({this.headerKey, required this.complaints, required this.isCitizen, required this.listRoute});
+  final GlobalKey? headerKey;
   final List<Complaint> complaints;
   final bool isCitizen;
   final String listRoute;
@@ -520,7 +523,7 @@ class _RecentCard extends StatelessWidget {
     final head = TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.mutedCol);
     return _Card(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+        Row(key: headerKey, children: [
           const Expanded(child: Text('Recent Complaints', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
           TextButton(onPressed: () => context.go(listRoute), child: const Text('View all')),
         ]),

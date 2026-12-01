@@ -184,4 +184,63 @@ void main() {
     expect(find.text(TourCopy.okayButton), findsNothing);
     expect(find.text(TourCopy.skipButton), findsNothing);
   });
+
+  for (final size in const [
+    Size(1280, 800),
+    Size(390, 844),
+    Size(360, 640),
+    Size(800, 400),
+  ]) {
+    testWidgets('Tour bubble fits within SafeArea at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      SharedPreferences.setMockInitialValues({});
+      final api = MockApiService();
+      final auth = AuthProvider(api);
+      await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+
+      await tester.pumpWidget(_wrapWithProviders(
+        auth: auth,
+        api: api,
+        child: const DashboardScreen(),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump(const Duration(milliseconds: 800));
+
+      for (var step = 0; step < 5; step++) {
+        final bubbleFinder = find.byKey(const ValueKey('tour_bubble_card'));
+        if (bubbleFinder.evaluate().isEmpty) break;
+
+        final rect = tester.getRect(bubbleFinder);
+        expect(rect.width, lessThanOrEqualTo(360.0 + 0.1));
+        expect(rect.left, greaterThanOrEqualTo(15.5));
+        expect(rect.right, lessThanOrEqualTo(size.width - 15.5));
+        expect(rect.top, greaterThanOrEqualTo(0.0));
+        expect(rect.bottom, lessThanOrEqualTo(size.height));
+
+        if (size.width == 390 && find.text('Status & Updates').evaluate().isNotEmpty) {
+          final headerRect = tester.getRect(find.text('Recent Complaints'));
+          expect(rect.top, greaterThanOrEqualTo(headerRect.bottom));
+        }
+
+        final gotIt = find.text(TourCopy.lastButton);
+        if (gotIt.evaluate().isNotEmpty) {
+          await tester.tap(gotIt);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 800));
+          break;
+        }
+        await tester.tap(find.text(TourCopy.okayButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 800));
+      }
+    });
+  }
 }
