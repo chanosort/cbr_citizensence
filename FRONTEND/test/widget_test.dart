@@ -117,8 +117,8 @@ void main() {
     expect(find.text('Cabadbaran CitizenSense'), findsOneWidget);
     expect(find.text('City Government of Cabadbaran'), findsOneWidget);
 
-    // Advance past 2.6s animation + 400ms wait + 600ms fade transition.
-    await tester.pump(const Duration(seconds: 3));
+    // Advance past 5.0s splash animation + 600ms fade transition.
+    await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 800));
 

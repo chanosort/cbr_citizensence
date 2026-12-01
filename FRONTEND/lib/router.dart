@@ -1,21 +1,44 @@
-import 'package:flutter/widgets.dart' show FadeTransition, Page, ValueKey, Widget;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart' show Center, CircularProgressIndicator, Scaffold;
+import 'package:flutter/widgets.dart'
+    show BuildContext, ConnectionState, FadeTransition, FutureBuilder, Page, StatelessWidget, ValueKey, Widget;
 import 'package:go_router/go_router.dart';
 
 import 'core/constants.dart';
+import 'core/web_loader.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth_otp_screens.dart';
 import 'screens/complaint_detail_screen.dart';
 import 'screens/complaints_list_screen.dart';
 import 'screens/dashboard_screen.dart';
-import 'screens/flagged_complaints_screen.dart';
+import 'screens/flagged_complaints_screen.dart' deferred as flagged_lib;
 import 'screens/login_screen.dart';
 import 'screens/misc_screens.dart';
 import 'screens/register_screen.dart';
-import 'screens/reports_screen.dart';
-import 'screens/settings_screen.dart';
+import 'screens/reports_screen.dart' deferred as reports_lib;
+import 'screens/settings_screen.dart' deferred as settings_lib;
 import 'screens/splash_screen.dart';
 import 'screens/submit_complaint_screen.dart';
-import 'screens/users_offices_screen.dart';
+import 'screens/users_offices_screen.dart' deferred as users_lib;
+
+class _DeferredPage extends StatelessWidget {
+  const _DeferredPage({required this.load, required this.builder});
+  final Future<void> Function() load;
+  final Widget Function() builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: load(),
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.done) {
+          return builder();
+        }
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      },
+    );
+  }
+}
 
 /// Helper to produce a zero-transition page without zoom/minimize-to-maximize effect.
 Page<void> _noTransition(GoRouterState state, Widget child) =>
@@ -33,7 +56,7 @@ Page<void> _fadeTransition(GoRouterState state, Widget child) =>
 /// Routes follow the Activity 6 navigation plan. The redirect is the client-side
 /// guard; the Flask API still re-checks the JWT and role on every request.
 GoRouter buildRouter(AuthProvider auth, {bool showSplash = true}) {
-  var splashDone = !showSplash;
+  var splashDone = !showSplash || (kIsWeb && isWebSplashSkipped());
   var justLeftSplash = false;
 
   Page<void> page(GoRouterState state, Widget child) {
@@ -182,19 +205,43 @@ GoRouter buildRouter(AuthProvider auth, {bool showSplash = true}) {
       ),
       GoRoute(
         path: '/reports-analytics',
-        pageBuilder: (c, s) => _noTransition(s, const ReportsScreen()),
+        pageBuilder: (c, s) => _noTransition(
+          s,
+          _DeferredPage(
+            load: reports_lib.loadLibrary,
+            builder: () => reports_lib.ReportsScreen(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/admin/users',
-        pageBuilder: (c, s) => _noTransition(s, const UsersOfficesScreen()),
+        pageBuilder: (c, s) => _noTransition(
+          s,
+          _DeferredPage(
+            load: users_lib.loadLibrary,
+            builder: () => users_lib.UsersOfficesScreen(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/admin/flagged',
-        pageBuilder: (c, s) => _noTransition(s, const FlaggedComplaintsScreen()),
+        pageBuilder: (c, s) => _noTransition(
+          s,
+          _DeferredPage(
+            load: flagged_lib.loadLibrary,
+            builder: () => flagged_lib.FlaggedComplaintsScreen(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/settings',
-        pageBuilder: (c, s) => _noTransition(s, const SettingsScreen()),
+        pageBuilder: (c, s) => _noTransition(
+          s,
+          _DeferredPage(
+            load: settings_lib.loadLibrary,
+            builder: () => settings_lib.SettingsScreen(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/unauthorized',

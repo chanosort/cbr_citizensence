@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Colors taken from the official City of Cabadbaran seal:
 /// seal blue, rope gold, map greens, and the red stars.
@@ -51,7 +50,7 @@ ThemeData buildTheme() {
     outlineVariant: AppColors.line,
   );
   final base = ThemeData(useMaterial3: true, colorScheme: scheme);
-  final text = GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
+  final text = base.textTheme.apply(
     bodyColor: AppColors.ink,
     displayColor: AppColors.ink,
   );
@@ -111,14 +110,13 @@ ThemeData buildTheme() {
         minimumSize: const Size(0, 50),
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w700, fontSize: 15),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: AppColors.navy,
-        textStyle: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
   );
@@ -153,7 +151,7 @@ ThemeData buildDarkTheme() {
     outlineVariant: darkBorder,
   );
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: Brightness.dark);
-  final text = GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
+  final text = base.textTheme.apply(
     bodyColor: darkInk,
     displayColor: darkInk,
   );
@@ -213,14 +211,13 @@ ThemeData buildDarkTheme() {
         minimumSize: const Size(0, 50),
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w700, fontSize: 15),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: darkAccent,
-        textStyle: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
   );

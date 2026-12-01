@@ -54,6 +54,7 @@ class AuthProvider extends ChangeNotifier {
       if (token != null && saved != null) {
         _api.setToken(token);
         user = AppUser.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+        notifyListeners();
       }
     } catch (_) {}
   }

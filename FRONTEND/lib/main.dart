@@ -16,15 +16,16 @@ import 'services/api_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!kUseMockApi) {
-    // Non-blocking warm-up ping so Render free tier wakes up while user types.
+    // Non-blocking warm-up ping so Render free tier wakes up while splash runs.
     http.get(Uri.parse('$kApiBaseUrl/api/health')).then((_) {}, onError: (_) {});
   }
   final ApiService api = kUseMockApi ? MockApiService() : HttpApiService(kApiBaseUrl);
   final auth = AuthProvider(api);
   final theme = ThemeProvider();
   if (api is HttpApiService) api.onUnauthorized = auth.logout;
-  await Future.wait([auth.restore(), theme.restore()]);
+  // Render immediately; restore auth/theme in the background without blocking runApp.
   runApp(CitizenSenseApp(api: api, auth: auth, theme: theme));
+  unawaited(Future.wait([auth.restore(), theme.restore()]));
 }
 
 class CitizenSenseApp extends StatefulWidget {

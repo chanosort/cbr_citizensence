@@ -31,10 +31,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/logo_layers/
 
 flutter_native_splash:
   color: "#0A3A8C"
-  image: assets/images/app_logo.png
   android_12:
     color: "#0A3A8C"
-    image: assets/images/app_logo.png
