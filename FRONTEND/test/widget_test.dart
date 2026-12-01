@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cbr_citizensense/core/constants.dart';
 import 'package:cbr_citizensense/core/theme.dart';
+import 'package:cbr_citizensense/models/models.dart';
 import 'package:cbr_citizensense/providers/auth_provider.dart';
 import 'package:cbr_citizensense/providers/dashboard_provider.dart';
 import 'package:cbr_citizensense/providers/theme_provider.dart';
@@ -44,6 +45,101 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  CitizenDashboardStats sampleCitizenStats({double? rating = 4.2, int total = 10}) =>
+      CitizenDashboardStats(
+        totalComplaints: total,
+        pending: 3,
+        inProgress: 2,
+        solved: 5,
+        pendingDelta: 10,
+        inProgressDelta: -5,
+        solvedDelta: 25,
+        serviceLevelPercent: 50,
+        target: 75,
+        feedbackAverage: rating,
+        feedbackCount: rating == null ? 0 : 2,
+        daily: List.generate(14, (i) => CitizenDashboardDay(
+          date: DateTime(2026, 11, 18).add(Duration(days: i)),
+          pending: i == 13 ? 3 : 0,
+          inProgress: i == 12 ? 2 : 0,
+        )),
+      );
+
+  Widget citizenAnalytics({
+    CitizenDashboardStats? stats,
+    bool loading = false,
+    String? error,
+    bool hasComplaints = true,
+    VoidCallback? onRetry,
+  }) => MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CitizenAnalyticsSection(
+              stats: stats,
+              loading: loading,
+              error: error,
+              days: 14,
+              hasComplaints: hasComplaints,
+              onRetry: onRetry ?? () {},
+              onRangeChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+
+  testWidgets('citizen analytics shows loading placeholders', (tester) async {
+    await tester.pumpWidget(citizenAnalytics(loading: true));
+    expect(find.byKey(const Key('citizen-analytics-skeleton')), findsOneWidget);
+  });
+
+  testWidgets('citizen analytics fits a narrow layout', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats()));
+    expect(find.text('Total Complaints'), findsNWidgets(2));
+    expect(find.text('Service Level'), findsNothing);
+    expect(find.textContaining('Target'), findsNothing);
+    expect(find.text('10'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('citizen analytics fits a wide layout', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats()));
+    expect(find.text('Pending'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('citizen analytics shows the no complaints state', (tester) async {
+    await tester.pumpWidget(citizenAnalytics(
+      stats: sampleCitizenStats(total: 0),
+      hasComplaints: false,
+    ));
+    expect(find.text('You have no complaints yet. Tap Submit a complaint to start.'), findsOneWidget);
+  });
+
+  testWidgets('citizen analytics handles no ratings', (tester) async {
+    await tester.pumpWidget(citizenAnalytics(stats: sampleCitizenStats(rating: null)));
+    expect(find.text('No ratings yet'), findsOneWidget);
+    expect(find.text('Rate your resolved complaints to see your average here.'), findsOneWidget);
+    expect(find.text('NaN'), findsNothing);
+  });
+
+  testWidgets('citizen analytics error state retries', (tester) async {
+    var retried = false;
+    await tester.pumpWidget(citizenAnalytics(
+      error: 'Analytics unavailable',
+      onRetry: () => retried = true,
+    ));
+    expect(find.text('Analytics unavailable'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    expect(retried, isTrue);
+  });
+
   testWidgets('Login page hides How it Works and shows login fields', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -58,7 +154,7 @@ void main() {
     expect(find.text('Log in'), findsOneWidget);
   });
 
-  testWidgets('No announcement pop-up appears after login', (tester) async {
+  testWidgets('No announcement prompt appears when there are no announcements', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -117,10 +213,9 @@ void main() {
     expect(find.text('Cabadbaran CitizenSense'), findsOneWidget);
     expect(find.text('City Government of Cabadbaran'), findsOneWidget);
 
-    // Advance past 40ms splash animation + 120ms fade transition.
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump(const Duration(milliseconds: 200));
+    // Advance past the 5-second splash animation and route fade.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
     expect(find.byType(LoginScreen), findsOneWidget);
   });
@@ -130,7 +225,9 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+    });
     final api = MockApiService();
     final auth = AuthProvider(api);
     await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
@@ -185,6 +282,83 @@ void main() {
     expect(find.text(TourCopy.skipButton), findsNothing);
   });
 
+  testWidgets('interrupted tour stays hidden on relogin but help can replay it', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+    });
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    final flagKey = GuidedTourController.dashboardFlagKey(auth.user!.id, UserRole.citizen);
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsOneWidget);
+    expect(await GuidedTourController.hasSeen(flagKey), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    auth.logout();
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: DashboardScreen(key: UniqueKey()),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    await tester.tap(find.byTooltip('Replay guided tour'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text(TourCopy.okayButton), findsOneWidget);
+  });
+
+  testWidgets('existing citizen does not get the automatic tour', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({});
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    expect(find.byTooltip('Replay guided tour'), findsOneWidget);
+  });
+
   for (final size in const [
     Size(1280, 800),
     Size(390, 844),
@@ -196,7 +370,9 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+      });
       final api = MockApiService();
       final auth = AuthProvider(api);
       await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));

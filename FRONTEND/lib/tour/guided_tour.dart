@@ -32,6 +32,9 @@ class GuidedTourController {
   static String submitFormFlagKey(int userId) =>
       'tour_seen_submit_$userId';
 
+  static String newAccountFlagKey(int userId, UserRole role) =>
+      'tour_new_account_${userId}_${role.name}';
+
   static Future<bool> hasSeen(String flagKey) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -62,9 +65,11 @@ class GuidedTourController {
     BuildContext context, {
     required String flagKey,
     required List<TourTargetSpec> specs,
+    String? newAccountFlagKey,
     bool force = false,
   }) async {
     if (!force && await hasSeen(flagKey)) return;
+    if (!force && newAccountFlagKey != null && !await hasSeen(newAccountFlagKey)) return;
     if (!context.mounted) return;
 
     // Keep only targets whose widget is currently mounted with a render box.
@@ -142,6 +147,11 @@ class GuidedTourController {
       },
     );
 
+    // Treat the automatic tour as seen once it opens. If the user logs out or
+    // closes the app before finishing, don't launch it automatically again.
+    // The help icon can still replay it with force: true.
+    await markSeen(flagKey);
+    if (!context.mounted) return;
     coach.show(context: context);
   }
 

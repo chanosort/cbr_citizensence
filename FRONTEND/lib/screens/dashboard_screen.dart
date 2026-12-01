@@ -9,6 +9,7 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dashboard_provider.dart';
+import '../services/api_service.dart';
 import '../tour/guided_tour.dart';
 import '../tour/tour_steps.dart';
 import '../widgets/app_shell.dart';
@@ -36,13 +37,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _navReportsKey = GlobalKey();
   final _navUsersKey = GlobalKey();
   bool _tourChecked = false;
+  Future<void> _landingAnnouncements = Future<void>.value();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final auth = context.read<AuthProvider>();
+      if (auth.consumeLandingAnnouncementsPrompt()) {
+        _landingAnnouncements = _showLandingAnnouncements();
+      }
       context.read<DashboardProvider>().load();
+      if (context.read<AuthProvider>().user?.role == UserRole.citizen) {
+        context.read<DashboardProvider>().loadCitizenStats(forceClear: true);
+      }
     });
   }
 
@@ -55,21 +64,111 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final specs = [
       TourTargetSpec(step: steps[0], key: _submitBtnKey, align: ContentAlign.bottom),
       TourTargetSpec(step: steps[1], key: _navMyComplaintsKey, align: ContentAlign.right),
-      TourTargetSpec(step: steps[2], key: _recentKey, align: ContentAlign.top),
+      TourTargetSpec(step: steps[2], key: _statsKey, align: ContentAlign.bottom),
+      TourTargetSpec(step: steps[3], key: _recentKey, align: ContentAlign.top),
       TourTargetSpec(
-        step: steps[3],
+        step: steps[4],
         key: _menuKey.currentContext != null ? _menuKey : _profileKey,
         align: ContentAlign.bottom,
       ),
-      TourTargetSpec(step: steps[4], key: _helpKey, align: ContentAlign.bottom),
+      TourTargetSpec(step: steps[5], key: _helpKey, align: ContentAlign.bottom),
     ];
 
-    GuidedTourController.startIfNeeded(
-      context,
-      flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
-      specs: specs,
-      force: force,
-    );
+    _landingAnnouncements.then((_) {
+      if (!mounted) return;
+      GuidedTourController.startIfNeeded(
+        context,
+        flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
+        newAccountFlagKey:
+            GuidedTourController.newAccountFlagKey(user.id, user.role),
+        specs: specs,
+        force: force,
+      );
+    });
+  }
+
+  Future<void> _showLandingAnnouncements() async {
+    try {
+      final items = await context.read<ApiService>().publicAnnouncements();
+      if (!mounted || items.isEmpty) return;
+      var page = 0;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final item = items[page];
+            return AlertDialog(
+              title: const Text('City Announcements'),
+              content: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.6,
+                ),
+                child: SizedBox(
+                  width: 460,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.category.toUpperCase(),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        item.title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      Flexible(
+                        child: SingleChildScrollView(child: Text(item.content)),
+                      ),
+                      if (items.length > 1) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton.icon(
+                              onPressed: page == 0
+                                  ? null
+                                  : () => setDialogState(() => page--),
+                              icon: const Icon(Icons.chevron_left),
+                              label: const Text('Previous'),
+                            ),
+                            Text('${page + 1} of ${items.length}'),
+                            TextButton.icon(
+                              onPressed: page == items.length - 1
+                                  ? null
+                                  : () => setDialogState(() => page++),
+                              icon: const Icon(Icons.chevron_right),
+                              label: const Text('Next'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Continue'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (_) {
+      // Keep the landing page available if announcements cannot be loaded.
+    }
   }
 
   @override
@@ -97,17 +196,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } else if (data == null || user == null) {
       body = const SizedBox.shrink();
     } else {
+      final dashboardProvider = context.read<DashboardProvider>();
       if (!_tourChecked) {
         _tourChecked = true;
         WidgetsBinding.instance.addPostFrameCallback((_) => _startTour());
       }
       body = _Content(
         data: data,
+        citizenStats: dash.citizenStats,
+        citizenStatsLoading: dash.citizenStatsLoading,
+        citizenStatsError: dash.citizenStatsError,
+        citizenChartDays: dash.citizenChartDays,
         user: user,
         submitBtnKey: _submitBtnKey,
         recentKey: _recentKey,
         statsKey: _statsKey,
         trendKey: _trendKey,
+        onRefresh: () async {
+          await dashboardProvider.load(forceClear: true);
+          if (user.role == UserRole.citizen) {
+            await dashboardProvider.loadCitizenStats(forceClear: true);
+          }
+        },
+        onCitizenRetry: () => dashboardProvider.loadCitizenStats(forceClear: true),
+        onCitizenRangeChanged: (days) => dashboardProvider.loadCitizenStats(days: days),
       );
     }
 
@@ -132,18 +244,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _Content extends StatelessWidget {
   const _Content({
     required this.data,
+    required this.citizenStats,
+    required this.citizenStatsLoading,
+    required this.citizenStatsError,
+    required this.citizenChartDays,
     required this.user,
     required this.submitBtnKey,
     required this.recentKey,
     required this.statsKey,
     required this.trendKey,
+    required this.onRefresh,
+    required this.onCitizenRetry,
+    required this.onCitizenRangeChanged,
   });
   final DashboardData data;
+  final CitizenDashboardStats? citizenStats;
+  final bool citizenStatsLoading;
+  final String? citizenStatsError;
+  final int citizenChartDays;
   final AppUser user;
   final GlobalKey submitBtnKey;
   final GlobalKey recentKey;
   final GlobalKey statsKey;
   final GlobalKey trendKey;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onCitizenRetry;
+  final ValueChanged<int> onCitizenRangeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -157,15 +283,32 @@ class _Content extends StatelessWidget {
         listRoute: user.role.listRoute,
       );
       final cats = _CategoryCard(shares: data.categories);
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          _Greeting(user: user, submitBtnKey: submitBtnKey),
-          const SizedBox(height: 16),
-          if (!isCitizen) ...[
-            KeyedSubtree(key: statsKey, child: _StatsPanel(d: data)),
-            const SizedBox(height: 18),
-            KeyedSubtree(key: trendKey, child: _TrendCard(d: data)),
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            _Greeting(user: user, submitBtnKey: submitBtnKey),
+            const SizedBox(height: 16),
+            if (isCitizen) ...[
+              KeyedSubtree(
+                key: statsKey,
+                child: CitizenAnalyticsSection(
+                  stats: citizenStats,
+                  loading: citizenStatsLoading,
+                  error: citizenStatsError,
+                  days: citizenChartDays,
+                hasComplaints: (citizenStats?.totalComplaints ?? 0) > 0,
+                  onRetry: onCitizenRetry,
+                  onRangeChanged: onCitizenRangeChanged,
+                ),
+              ),
+            ] else ...[
+              KeyedSubtree(key: statsKey, child: _StatsPanel(d: data)),
+              const SizedBox(height: 18),
+              KeyedSubtree(key: trendKey, child: _TrendCard(d: data)),
+            ],
             const SizedBox(height: 18),
             if (wide)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -178,11 +321,407 @@ class _Content extends StatelessWidget {
               const SizedBox(height: 18),
               cats,
             ],
-          ] else
-            recent,
-        ],
+          ],
+        ),
       );
     });
+  }
+}
+
+class CitizenAnalyticsSection extends StatelessWidget {
+  const CitizenAnalyticsSection({
+    super.key,
+    required this.stats,
+    required this.loading,
+    required this.error,
+    required this.days,
+    required this.hasComplaints,
+    required this.onRetry,
+    required this.onRangeChanged,
+  });
+
+  final CitizenDashboardStats? stats;
+  final bool loading;
+  final String? error;
+  final int days;
+  final bool hasComplaints;
+  final VoidCallback onRetry;
+  final ValueChanged<int> onRangeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading && stats == null) {
+      return const _AnalyticsSkeleton();
+    }
+    if (error != null && stats == null) {
+      return _Card(
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.cloud_off_rounded, size: 38),
+            const SizedBox(height: 8),
+            Text(error!, textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
+            ),
+          ]),
+        ),
+      );
+    }
+    if (!hasComplaints) {
+      return _Card(
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.insights_rounded, size: 38, color: context.mutedCol),
+            const SizedBox(height: 8),
+            const Text(
+              'You have no complaints yet. Tap Submit a complaint to start.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ]),
+        ),
+      );
+    }
+    final value = stats;
+    if (value == null) return const SizedBox.shrink();
+    return Column(children: [
+      _CitizenStatsPanel(stats: value),
+      const SizedBox(height: 18),
+      _CitizenTrendCard(
+        stats: value,
+        days: days,
+        onRangeChanged: onRangeChanged,
+      ),
+    ]);
+  }
+}
+
+class _AnalyticsSkeleton extends StatelessWidget {
+  const _AnalyticsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget block(double height, {double? width}) => Container(
+          height: height,
+          width: width,
+          decoration: BoxDecoration(
+            color: context.borderCol.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+    return Column(key: const Key('citizen-analytics-skeleton'), children: [
+      Container(
+        height: 190,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: context.panelBg,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(children: [
+          for (var i = 0; i < 3; i++) ...[
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  block(28, width: 30),
+                  const SizedBox(height: 12),
+                  block(14, width: 75),
+                  const SizedBox(height: 8),
+                  block(28, width: 82),
+                  const Spacer(),
+                  block(3),
+                ])),
+            if (i < 2) const SizedBox(width: 14),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 18),
+      Container(
+        height: 300,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: context.cardBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: context.borderCol),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            block(18, width: 160),
+            const Spacer(),
+            block(28, width: 105)
+          ]),
+          const SizedBox(height: 22),
+          block(3, width: 130),
+          const SizedBox(height: 18),
+          Expanded(
+              child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [for (var i = 0; i < 5; i++) block(1)],
+          )),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _CitizenStatsPanel extends StatelessWidget {
+  const _CitizenStatsPanel({required this.stats});
+  final CitizenDashboardStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = [
+      _StatBlock(
+        icon: Icons.hourglass_top_rounded,
+        color: AppColors.seal,
+        label: 'Pending',
+        value: stats.pending,
+        delta: stats.pendingDelta,
+        goodWhenUp: false,
+      ),
+      _StatBlock(
+        icon: Icons.autorenew_rounded,
+        color: const Color(0xFFEF9F1A),
+        label: 'In Progress',
+        value: stats.inProgress,
+        delta: stats.inProgressDelta,
+        goodWhenUp: true,
+      ),
+      _StatBlock(
+        icon: Icons.task_alt_rounded,
+        color: AppColors.forest,
+        label: 'Solved',
+        value: stats.solved,
+        delta: stats.solvedDelta,
+        goodWhenUp: true,
+      ),
+    ];
+
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 960;
+      final complaintTotal =
+          _CitizenComplaintTotal(total: stats.totalComplaints);
+      final feedback = Column(mainAxisSize: MainAxisSize.min, children: [
+        const Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+          Text('Feedback Rating',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          HelpTip(
+            message:
+                'The average of the ratings you gave on your resolved complaints.',
+          ),
+        ]),
+        const SizedBox(height: 5),
+        _CitizenFeedback(rating: stats.feedbackAverage),
+      ]);
+
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: context.panelBg,
+          borderRadius: BorderRadius.circular(22),
+          border: context.isDark ? Border.all(color: context.borderCol) : null,
+        ),
+        child: wide
+            ? Row(children: [
+                Expanded(
+                  flex: 6,
+                  child: Row(children: [
+                    for (var i = 0; i < cards.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 16),
+                      Expanded(child: cards[i]),
+                    ],
+                  ]),
+                ),
+                Container(
+                  width: 1,
+                  height: 160,
+                  color: context.borderCol,
+                  margin: const EdgeInsets.symmetric(horizontal: 22),
+                ),
+                Expanded(
+                  flex: 5,
+                  child: Row(children: [
+                    Expanded(child: Center(child: complaintTotal)),
+                    Expanded(child: Center(child: feedback)),
+                  ]),
+                ),
+              ])
+            : Column(children: [
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 20,
+                  children: [
+                    for (final card in cards)
+                      SizedBox(width: (box.maxWidth - 60) / 2, child: card),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Divider(color: context.borderCol),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 20,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    complaintTotal,
+                    SizedBox(width: 190, child: Center(child: feedback))
+                  ],
+                ),
+              ]),
+      );
+    });
+  }
+}
+
+class _CitizenComplaintTotal extends StatelessWidget {
+  const _CitizenComplaintTotal({required this.total});
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.assignment_outlined, size: 46, color: context.accentCol),
+          const SizedBox(height: 8),
+          const Text('Total Complaints',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('All time', style: TextStyle(color: context.mutedCol, fontSize: 12)),
+          const SizedBox(height: 6),
+          Text('$total',
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+        ],
+      );
+}
+
+class _CitizenFeedback extends StatelessWidget {
+  const _CitizenFeedback({required this.rating});
+  final double? rating;
+
+  @override
+  Widget build(BuildContext context) {
+    if (rating == null) {
+      return SizedBox(
+        width: 190,
+        child: Column(children: [
+          Icon(Icons.sentiment_satisfied_alt_rounded,
+              size: 42, color: context.accentCol),
+          const SizedBox(height: 4),
+          Text('All time',
+              style: TextStyle(color: context.mutedCol, fontSize: 12)),
+          const SizedBox(height: 3),
+          const Text('No ratings yet',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(
+            'Rate your resolved complaints to see your average here.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.mutedCol, fontSize: 12),
+          ),
+        ]),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.sentiment_satisfied_alt_rounded,
+          size: 42, color: context.accentCol),
+      const SizedBox(height: 4),
+      Text('All time', style: TextStyle(color: context.mutedCol, fontSize: 12)),
+      Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(rating!.toStringAsFixed(1),
+                style:
+                    const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 4),
+            Text('of 5',
+                style: TextStyle(
+                    color: context.mutedCol, fontWeight: FontWeight.w600)),
+          ]),
+    ]);
+  }
+}
+
+class _CitizenTrendCard extends StatelessWidget {
+  const _CitizenTrendCard({
+    required this.stats,
+    required this.days,
+    required this.onRangeChanged,
+  });
+  final CitizenDashboardStats stats;
+  final int days;
+  final ValueChanged<int> onRangeChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = stats.daily.map((e) => shortDay(e.date)).toList();
+    final pending = stats.daily.map((e) => e.pending.toDouble()).toList();
+    final progress = stats.daily.map((e) => e.inProgress.toDouble()).toList();
+    final hasData = stats.daily.length >= 2;
+    return _Card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 8,
+          children: [
+            const Wrap(
+                alignment: WrapAlignment.start,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+              Text('Total Complaints',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              HelpTip(
+                message:
+                    'See how many of your complaints were submitted each day and their current status.',
+              ),
+            ]),
+            DropdownButton<int>(
+              value: days,
+              isDense: true,
+              underline: const SizedBox.shrink(),
+              borderRadius: BorderRadius.circular(12),
+              items: const [7, 14, 30]
+                  .map((n) =>
+                      DropdownMenuItem(value: n, child: Text('Last $n days')))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) onRangeChanged(value);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Row(children: [
+          _Legend(color: Color(0xFF2F6BDB), label: 'Pending'),
+          SizedBox(width: 16),
+          _Legend(color: Color(0xFF35C2F0), label: 'In Progress'),
+        ]),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 260,
+          child: hasData
+              ? LineChartView(
+                  labels: labels,
+                  a: pending,
+                  b: progress,
+                  aName: 'Pending',
+                  bName: 'In Progress',
+                  aColor: const Color(0xFF2F6BDB),
+                  bColor: const Color(0xFF35C2F0),
+                )
+              : Center(
+                  child: Text('No chart data yet.',
+                      style: TextStyle(color: context.mutedCol))),
+        ),
+      ]),
+    );
   }
 }
 

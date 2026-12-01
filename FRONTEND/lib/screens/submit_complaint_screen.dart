@@ -11,6 +11,7 @@ import '../core/constants.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../providers/dashboard_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/mock_classifier.dart';
@@ -79,6 +80,8 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
     GuidedTourController.startIfNeeded(
       context,
       flagKey: GuidedTourController.submitFormFlagKey(user.id),
+      newAccountFlagKey:
+          GuidedTourController.newAccountFlagKey(user.id, user.role),
       force: force,
       specs: [
         TourTargetSpec(step: steps[0], key: _descKey, align: ContentAlign.bottom),
@@ -285,9 +288,14 @@ class _SubmitComplaintScreenState extends State<SubmitComplaintScreen> {
         attachment: _attachment,
       );
       if (!mounted) return;
+      final dashboard = context.read<DashboardProvider>();
       setState(() => _sending = false);
       await _showSuccess(c);
-      if (mounted) context.go(UserRole.citizen.home);
+      if (mounted) {
+        await dashboard.load(forceClear: true);
+        await dashboard.loadCitizenStats(forceClear: true);
+        if (mounted) context.go(UserRole.citizen.home);
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {

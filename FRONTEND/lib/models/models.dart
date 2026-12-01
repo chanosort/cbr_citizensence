@@ -549,6 +549,69 @@ class DashboardData {
   }
 }
 
+class CitizenDashboardDay {
+  final DateTime date;
+  final int pending, inProgress;
+
+  const CitizenDashboardDay({
+    required this.date,
+    required this.pending,
+    required this.inProgress,
+  });
+
+  factory CitizenDashboardDay.fromJson(Map<String, dynamic> json) =>
+      CitizenDashboardDay(
+        date: DateTime.parse(json['date'] as String),
+        pending: (json['pending'] as num?)?.toInt() ?? 0,
+        inProgress: (json['in_progress'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class CitizenDashboardStats {
+  final int totalComplaints;
+  final int pending, inProgress, solved;
+  final int pendingDelta, inProgressDelta, solvedDelta;
+  final double serviceLevelPercent, target;
+  final double? feedbackAverage;
+  final int feedbackCount;
+  final List<CitizenDashboardDay> daily;
+
+  const CitizenDashboardStats({
+    required this.totalComplaints,
+    required this.pending,
+    required this.inProgress,
+    required this.solved,
+    required this.pendingDelta,
+    required this.inProgressDelta,
+    required this.solvedDelta,
+    required this.serviceLevelPercent,
+    required this.target,
+    required this.feedbackAverage,
+    required this.feedbackCount,
+    required this.daily,
+  });
+
+  factory CitizenDashboardStats.fromJson(Map<String, dynamic> json) =>
+      CitizenDashboardStats(
+        totalComplaints: (json['total_complaints'] as num?)?.toInt() ?? 0,
+        pending: (json['pending'] as num?)?.toInt() ?? 0,
+        inProgress: (json['in_progress'] as num?)?.toInt() ?? 0,
+        solved: (json['solved'] as num?)?.toInt() ?? 0,
+        pendingDelta: (json['pending_delta'] as num?)?.toInt() ?? 0,
+        inProgressDelta: (json['in_progress_delta'] as num?)?.toInt() ?? 0,
+        solvedDelta: (json['solved_delta'] as num?)?.toInt() ?? 0,
+        serviceLevelPercent:
+            (json['service_level_percent'] as num?)?.toDouble() ?? 0,
+        target: (json['target'] as num?)?.toDouble() ?? 75,
+        feedbackAverage: (json['feedback_average'] as num?)?.toDouble(),
+        feedbackCount: (json['feedback_count'] as num?)?.toInt() ?? 0,
+        daily: ((json['daily'] as List?) ?? const [])
+            .map((row) => CitizenDashboardDay.fromJson(
+                (row as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
 /// Filters for GET /api/reports (EP-08).
 class ReportFilter {
   final int days; // 0 = all time

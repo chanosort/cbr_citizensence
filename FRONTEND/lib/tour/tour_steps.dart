@@ -44,6 +44,11 @@ class TourCopy {
       description: 'Open this to view all complaints you have filed and check their latest progress.',
     ),
     TourStepText(
+      id: 'citizen_analytics',
+      title: 'Your Complaint Analytics',
+      description: 'Track your complaint counts, all-time total, ratings, and recent trends.',
+    ),
+    TourStepText(
       id: 'citizen_status',
       title: 'Status & Updates',
       description: 'See your recent complaints and their status here. Tap any complaint to view full details or notifications.',

@@ -98,6 +98,7 @@ abstract class ApiService {
   Future<ComplaintStatus> updateStatus({required int id, required ComplaintStatus status, String? message}); // EP-07
 
   Future<DashboardData> dashboard();
+  Future<CitizenDashboardStats> citizenDashboardStats({int days = 14});
   Future<ReportData> report(ReportFilter filter); // EP-08
   Future<List<UserRecord>> adminUsers();
   Future<void> setUserActive(int id, bool active);
@@ -444,6 +445,11 @@ class HttpApiService implements ApiService {
       DashboardData.fromJson(await _get('/api/dashboard/summary'));
 
   @override
+  Future<CitizenDashboardStats> citizenDashboardStats({int days = 14}) async =>
+      CitizenDashboardStats.fromJson(await _get(
+          '/api/citizen/dashboard-stats', {'days': '$days'}));
+
+  @override
   Future<ReportData> report(ReportFilter f) async => ReportData.fromJson(await _get('/api/reports', {
         'days': '${f.days}',
         if (f.officeId != null) 'office_id': '${f.officeId}',
@@ -776,7 +782,9 @@ class MockApiService implements ApiService {
 
   AppUser _need() {
     final me = _me;
-    if (me == null) throw const ApiException(401, 'UNAUTHORIZED', 'Please log in again.');
+    if (me == null) {
+      throw const ApiException(401, 'UNAUTHORIZED', 'Please log in again.');
+    }
     return me;
   }
 
@@ -812,8 +820,12 @@ class MockApiService implements ApiService {
   }
 
   Iterable<Complaint> _visible(AppUser me) {
-    if (me.role == UserRole.citizen) return _complaints.where((c) => c.citizenEmail == me.email);
-    if (me.role == UserRole.staff) return _complaints.where((c) => c.officeId == me.officeId);
+    if (me.role == UserRole.citizen) {
+      return _complaints.where((c) => c.citizenEmail == me.email);
+    }
+    if (me.role == UserRole.staff) {
+      return _complaints.where((c) => c.officeId == me.officeId);
+    }
     return _complaints;
   }
 
@@ -924,10 +936,18 @@ class MockApiService implements ApiService {
     final keyUser = username.trim().toLowerCase();
     final errs = <String, dynamic>{};
     if (name.trim().length < 2) errs['name'] = 'Enter your full name.';
-    if (keyUser.length < 3) errs['username'] = 'Username must be at least 3 characters.';
-    if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(keyUser)) errs['username'] = 'Letters, numbers and underscores only.';
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(keyEmail)) errs['email'] = 'Enter a valid email address.';
-    if (password.length < 8) errs['password'] = 'Password must be at least 8 characters long.';
+    if (keyUser.length < 3) {
+      errs['username'] = 'Username must be at least 3 characters.';
+    }
+    if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(keyUser)) {
+      errs['username'] = 'Letters, numbers and underscores only.';
+    }
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(keyEmail)) {
+      errs['email'] = 'Enter a valid email address.';
+    }
+    if (password.length < 8) {
+      errs['password'] = 'Password must be at least 8 characters long.';
+    }
     if (errs.isNotEmpty) {
       throw ApiException(422, 'VALIDATION_ERROR', 'Some fields are invalid', details: errs);
     }
@@ -1089,10 +1109,18 @@ class MockApiService implements ApiService {
     if (t.length < 5 || t.length > 100) {
       errs['title'] = 'Please enter a complaint title between 5 and 100 characters.';
     }
-    if (d.length < 20) errs['description'] = 'Complaint description must contain at least 20 characters.';
-    if (!kCategories.any((c) => c.id == categoryId)) errs['category_id'] = 'Selected category is invalid.';
-    if (!kOffices.any((o) => o.id == officeId)) errs['office_id'] = 'Selected office is invalid.';
-    if (!kBarangays.any((b) => b.id == locationId)) errs['location_id'] = 'Selected location is invalid.';
+    if (d.length < 20) {
+      errs['description'] = 'Complaint description must contain at least 20 characters.';
+    }
+    if (!kCategories.any((c) => c.id == categoryId)) {
+      errs['category_id'] = 'Selected category is invalid.';
+    }
+    if (!kOffices.any((o) => o.id == officeId)) {
+      errs['office_id'] = 'Selected office is invalid.';
+    }
+    if (!kBarangays.any((b) => b.id == locationId)) {
+      errs['location_id'] = 'Selected location is invalid.';
+    }
     if (attachment != null) {
       final ext = attachment.name.toLowerCase().split('.').last;
       if (!['jpg', 'jpeg', 'png', 'pdf'].contains(ext) || attachment.size > 5 * 1024 * 1024) {
@@ -1168,7 +1196,9 @@ class MockApiService implements ApiService {
     await _lag(700);
     final me = _need();
     final c = _find(id);
-    if (c == null) throw const ApiException(404, 'NOT_FOUND', 'Complaint not found.');
+    if (c == null) {
+      throw const ApiException(404, 'NOT_FOUND', 'Complaint not found.');
+    }
     if (me.role != UserRole.staff || c.officeId != me.officeId) {
       throw const ApiException(403, 'FORBIDDEN', 'You are not authorized to update this complaint.');
     }
@@ -1242,6 +1272,60 @@ class MockApiService implements ApiService {
           .take(4)
           .map((e) => CategoryShare(categoryById(e.key).name, (e.value / list.length * 100).round()))
           .toList(),
+    );
+  }
+
+  @override
+  Future<CitizenDashboardStats> citizenDashboardStats({int days = 14}) async {
+    await _lag(250);
+    final me = _need();
+    if (me.role != UserRole.citizen) {
+      throw const ApiException(403, 'FORBIDDEN', 'Only citizens can view these stats.');
+    }
+    final rows = _visible(me);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    int backOf(Complaint c) => today
+        .difference(DateTime(c.createdAt.year, c.createdAt.month, c.createdAt.day))
+        .inDays;
+    bool pending(Complaint c) => c.status == ComplaintStatus.submitted ||
+        c.status == ComplaintStatus.received;
+    bool progress(Complaint c) => c.status == ComplaintStatus.inProgress;
+    bool solved(Complaint c) => c.status == ComplaintStatus.resolved ||
+        c.status == ComplaintStatus.closed;
+    int count(bool Function(Complaint) matches, int from, int to) => rows
+        .where((c) => matches(c) && backOf(c) >= from && backOf(c) <= to)
+        .length;
+    int delta(int current, int previous) =>
+        previous == 0 ? 0 : (((current - previous) / previous) * 100).round();
+    final rated = rows
+        .where((c) => solved(c) && c.rating != null)
+        .map((c) => c.rating!)
+        .toList();
+    final daily = List.generate(days, (i) {
+      final back = days - 1 - i;
+      return CitizenDashboardDay(
+        date: today.subtract(Duration(days: back)),
+        pending: count(pending, back, back),
+        inProgress: count(progress, back, back),
+      );
+    });
+    final solvedCount = rows.where(solved).length;
+    return CitizenDashboardStats(
+      totalComplaints: rows.length,
+      pending: count(pending, 0, 6),
+      inProgress: count(progress, 0, 6),
+      solved: count(solved, 0, 6),
+      pendingDelta: delta(count(pending, 0, 6), count(pending, 7, 13)),
+      inProgressDelta: delta(count(progress, 0, 6), count(progress, 7, 13)),
+      solvedDelta: delta(count(solved, 0, 6), count(solved, 7, 13)),
+      serviceLevelPercent: rows.isEmpty ? 0 : solvedCount * 100 / rows.length,
+      target: 75,
+      feedbackAverage: rated.isEmpty
+          ? null
+          : rated.reduce((a, b) => a + b) / rated.length,
+      feedbackCount: rated.length,
+      daily: daily,
     );
   }
 

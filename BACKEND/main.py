@@ -1,6 +1,7 @@
 import os, re, io, base64, hashlib, hmac, json, secrets, time, random, mimetypes
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 import bcrypt
@@ -9,7 +10,7 @@ from fastapi import FastAPI, Depends, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, Response
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, select, func
+from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, select, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
 try:
@@ -812,6 +813,28 @@ class StatusIn(BaseModel): status: str; response_message: Optional[str] = None
 class ChangePasswordIn(BaseModel): current_password: str; new_password: str = Field(min_length=8, max_length=128)
 class MessageIn(BaseModel): message: str = Field(min_length=1, max_length=1000)
 class FeedbackIn(BaseModel): rating: int = Field(ge=1, le=5); comment: Optional[str] = Field(default=None, max_length=500)
+
+class CitizenDashboardDay(BaseModel):
+    date: date
+    pending: int
+    in_progress: int
+
+class CitizenDashboardStats(BaseModel):
+    total_complaints: int
+    pending: int
+    in_progress: int
+    solved: int
+    pending_delta: int
+    in_progress_delta: int
+    solved_delta: int
+    service_level_percent: float
+    target: int
+    feedback_average: Optional[float]
+    feedback_count: int
+    daily: list[CitizenDashboardDay]
+
+class CitizenDashboardStatsEnvelope(BaseModel):
+    data: CitizenDashboardStats
 class SetActiveIn(BaseModel): active: bool
 
 class UserAccessActionIn(BaseModel):
@@ -1944,6 +1967,126 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
     return ok({'message': 'Status updated.', 'status': c.status})
 
 # ─── Dashboard ────────────────────────────────────────────────────────────────
+
+@app.get(
+    '/api/citizen/dashboard-stats',
+    response_model=CitizenDashboardStatsEnvelope,
+)
+def citizen_dashboard_stats(
+    days: int = 14,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    require_role(user, 'citizen')
+    if days not in (7, 14, 30):
+        raise HTTPException(422, detail={
+            'code': 'INVALID_DAYS',
+            'message': 'Days must be 7, 14, or 30.',
+            'details': {'days': 'Choose 7, 14, or 30.'},
+        })
+
+    manila = ZoneInfo('Asia/Manila')
+    today = datetime.now(manila).date()
+    chart_start = today - timedelta(days=days - 1)
+    aggregate_start = today - timedelta(days=max(days, 14) - 1)
+    utc_start = datetime.combine(aggregate_start, datetime.min.time()) - timedelta(hours=8)
+    utc_end = datetime.combine(today + timedelta(days=1), datetime.min.time()) - timedelta(hours=8)
+    # date_submitted is stored as a UTC naive timestamp. Shift to Manila before
+    # truncating so both the range boundaries and chart buckets use local days.
+    local_day = func.date(ComplaintRow.created_at + text("INTERVAL '8 hours'"))
+    owner_filter = ComplaintRow.citizen_id == user.id
+    solved_statuses = ('resolved', 'closed')
+    pending_statuses = ('submitted', 'received')
+
+    all_status_rows = db.execute(
+        select(ComplaintRow.status, func.count(ComplaintRow.id))
+        .where(owner_filter)
+        .group_by(ComplaintRow.status)
+    ).all()
+    status_counts = {status: count for status, count in all_status_rows}
+    total = sum(status_counts.values())
+
+    grouped_days = db.execute(
+        select(local_day, ComplaintRow.status, func.count(ComplaintRow.id))
+        .where(
+            owner_filter,
+            ComplaintRow.created_at.is_not(None),
+            ComplaintRow.created_at >= utc_start,
+            ComplaintRow.created_at < utc_end,
+        )
+        .group_by(local_day, ComplaintRow.status)
+    ).all()
+
+    day_counts: dict[date, dict[str, int]] = {}
+    for local_date, status, count in grouped_days:
+        if local_date is None:
+            continue
+        if isinstance(local_date, datetime):
+            local_date = local_date.date()
+        day_counts.setdefault(local_date, {})[status] = count
+
+    def count_statuses(start: date, end: date, statuses: tuple[str, ...]) -> int:
+        return sum(
+            count
+            for day, counts in day_counts.items()
+            if start <= day <= end
+            for status, count in counts.items()
+            if status in statuses
+        )
+
+    current_start = today - timedelta(days=6)
+    previous_start = today - timedelta(days=13)
+    previous_end = today - timedelta(days=7)
+    stat_groups = (
+        ('pending', pending_statuses),
+        ('in_progress', ('in_progress',)),
+        ('solved', solved_statuses),
+    )
+
+    def percent_change(current: int, previous: int) -> int:
+        if previous == 0:
+            return 0
+        return round((current - previous) * 100 / previous)
+
+    values = {
+        name: (
+            count_statuses(current_start, today, statuses),
+            count_statuses(previous_start, previous_end, statuses),
+        )
+        for name, statuses in stat_groups
+    }
+    solved_all_time = sum(status_counts.get(status, 0) for status in solved_statuses)
+    feedback_average, feedback_count = db.execute(
+        select(func.avg(ComplaintRow.rating), func.count(ComplaintRow.rating))
+        .where(
+            owner_filter,
+            ComplaintRow.status.in_(solved_statuses),
+            ComplaintRow.rating.is_not(None),
+            ComplaintRow.rating.between(1, 5),
+        )
+    ).one()
+
+    return {'data': {
+        'total_complaints': total,
+        'pending': values['pending'][0],
+        'in_progress': values['in_progress'][0],
+        'solved': values['solved'][0],
+        'pending_delta': percent_change(*values['pending']),
+        'in_progress_delta': percent_change(*values['in_progress']),
+        'solved_delta': percent_change(*values['solved']),
+        'service_level_percent': round(solved_all_time * 100 / total, 1) if total else 0.0,
+        'target': 75,
+        'feedback_average': round(float(feedback_average), 1) if feedback_count else None,
+        'feedback_count': feedback_count,
+        'daily': [
+            {
+                'date': day.isoformat(),
+                'pending': sum(day_counts.get(day, {}).get(status, 0) for status in pending_statuses),
+                'in_progress': day_counts.get(day, {}).get('in_progress', 0),
+            }
+            for day in (chart_start + timedelta(days=i) for i in range(days))
+        ],
+    }}
 
 @app.get('/api/dashboard/summary')
 def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):

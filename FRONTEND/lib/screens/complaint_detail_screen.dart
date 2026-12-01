@@ -6,6 +6,7 @@ import '../core/constants.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../providers/dashboard_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/app_shell.dart';
@@ -633,6 +634,10 @@ class _FeedbackCardState extends State<_FeedbackCard> {
             comment: _comment.text.trim().isEmpty ? null : _comment.text.trim(),
           );
       if (!mounted) return;
+      final dashboard = context.read<DashboardProvider>();
+      await dashboard.load(forceClear: true);
+      await dashboard.loadCitizenStats(forceClear: true);
+      if (!mounted) return;
       setState(() => _saving = false);
       widget.onDone();
       await showCenterPromptDialog(
@@ -904,7 +909,9 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
               validator: (v) {
                 final t = (v ?? '').trim();
                 if (t.length < 2) return 'Please enter at least 2 characters.';
-                if (t.length > 2000) return 'Keep the response under 2000 characters.';
+                if (t.length > 2000) {
+                  return 'Keep the response under 2000 characters.';
+                }
                 return null;
               },
             ),
