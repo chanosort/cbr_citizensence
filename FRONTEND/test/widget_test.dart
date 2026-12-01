@@ -213,10 +213,9 @@ void main() {
     expect(find.text('Cabadbaran CitizenSense'), findsOneWidget);
     expect(find.text('City Government of Cabadbaran'), findsOneWidget);
 
-    // Advance past 40ms splash animation + 120ms fade transition.
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump(const Duration(milliseconds: 200));
+    // Advance past the 5-second splash animation and route fade.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
     expect(find.byType(LoginScreen), findsOneWidget);
   });
@@ -226,7 +225,9 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+    });
     final api = MockApiService();
     final auth = AuthProvider(api);
     await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
@@ -286,7 +287,9 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+    });
     final api = MockApiService();
     final auth = AuthProvider(api);
     await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
@@ -331,6 +334,31 @@ void main() {
     expect(find.text(TourCopy.okayButton), findsOneWidget);
   });
 
+  testWidgets('existing citizen does not get the automatic tour', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    SharedPreferences.setMockInitialValues({});
+    final api = MockApiService();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.text(TourCopy.okayButton), findsNothing);
+    expect(find.byTooltip('Replay guided tour'), findsOneWidget);
+  });
+
   for (final size in const [
     Size(1280, 800),
     Size(390, 844),
@@ -342,7 +370,9 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+      });
       final api = MockApiService();
       final auth = AuthProvider(api);
       await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
