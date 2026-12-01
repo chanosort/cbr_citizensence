@@ -20,7 +20,7 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  static const int _totalMs = 40;
+  static const int _totalMs = 5000;
 
   late final AnimationController _ctrl;
   late final Animation<double> _cProgress;
@@ -141,19 +141,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 animation: _ctrl,
                 builder: (context, _) {
                   final exit = _exitTravel.value;
-                  final travelDy = -36.0 * exit;
-                  final travelScale = 1.0 - (0.08 * exit);
                   final travelOpacity = (1.0 - exit).clamp(0.0, 1.0);
 
                   return Opacity(
                     opacity: travelOpacity,
-                    child: Transform.translate(
-                      offset: Offset(0, travelDy),
-                      child: Transform.scale(
-                        scale: travelScale,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                             SizedBox(
                               width: ringSize,
                               height: ringSize,
@@ -243,9 +237,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
+                      ],
                     ),
                   );
                 },
