@@ -27,8 +27,11 @@ class ClassificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = result;
     Widget content;
-    if (r?.isJoke == true) {
-      content = _JokeWarning(reason: r!.jokeReason, words: r.jokeWords);
+    if (r != null && (r.isJoke || r.triageStatus == 'REJECTED')) {
+      content = _JokeWarning(
+        reason: r.jokeReason.isNotEmpty ? r.jokeReason : r.userFeedbackMessage,
+        words: r.jokeWords,
+      );
     } else if (!hasCategory) {
       content = const _Idle();
     } else if (error != null && r == null) {
@@ -76,7 +79,7 @@ class ClassificationCard extends StatelessWidget {
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
           child: KeyedSubtree(
-            key: ValueKey('${hasCategory}_${r?.priority.name}_${r == null ? loading : false}'),
+            key: ValueKey('${hasCategory}_${r?.triageStatus}_${r?.priority.name}_${r == null ? loading : false}'),
             child: content,
           ),
         ),
@@ -139,11 +142,14 @@ class _Result extends StatelessWidget {
     return Opacity(
       opacity: loading ? 0.55 : 1,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text(p.label, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: p.color)),
-          const SizedBox(width: 8),
-          Text('priority', style: TextStyle(color: context.mutedCol, fontWeight: FontWeight.w600)),
-        ]),
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(p.label, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: p.color)),
+            Text('priority', style: TextStyle(color: context.mutedCol, fontWeight: FontWeight.w600)),
+          ],
+        ),
         const SizedBox(height: 12),
         PriorityMeter(priority: p),
         const SizedBox(height: 12),
@@ -157,22 +163,28 @@ class _Result extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(_sentimentIcon, size: 18, color: context.accentCol),
             const SizedBox(width: 6),
-            Text(r.sentiment[0].toUpperCase() + r.sentiment.substring(1),
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            Flexible(
+              child: Text(
+                r.sentiment[0].toUpperCase() + r.sentiment.substring(1),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
           ]),
         ),
         _Row(
           label: 'Confidence',
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(
-              width: 70,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: r.confidence,
-                  minHeight: 6,
-                  color: context.accentCol,
-                  backgroundColor: context.borderCol,
+            Flexible(
+              child: SizedBox(
+                width: 70,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: r.confidence,
+                    minHeight: 6,
+                    color: context.accentCol,
+                    backgroundColor: context.borderCol,
+                  ),
                 ),
               ),
             ),

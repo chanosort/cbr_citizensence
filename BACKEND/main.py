@@ -1,6 +1,6 @@
 import os, re, io, base64, hashlib, hmac, json, secrets, time, random, mimetypes
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
+from typing import Annotated, Optional
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -9,7 +9,7 @@ import jwt
 from fastapi import FastAPI, Depends, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, Response
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, ValidationError
 from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, select, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
@@ -111,6 +111,8 @@ class ComplaintRow(Base):
     category_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     location_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     location_details: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
+    purok: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    landmark: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
     risk_level_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=2)
     status_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     title: Mapped[str] = mapped_column(String(200))
@@ -270,6 +272,8 @@ def _run_migrations(db_engine):
                 ('flag_reason', 'TEXT'),
                 ('needs_review', 'BOOLEAN DEFAULT FALSE'),
                 ('location_details', 'VARCHAR(250)'),
+                ('purok', 'VARCHAR(100)'),
+                ('landmark', 'VARCHAR(250)'),
             ]
         ] + [
             'ALTER TABLE citizensense_users_tbl ADD COLUMN avatar_url VARCHAR(255)',
@@ -750,6 +754,8 @@ def complaint_json(c: ComplaintRow, db: Session, user_obj=None, mask_citizen: bo
         'co_office_ids': co_ids,
         'location_id': c.location_id or 1,
         'location_details': c.location_details or '',
+        'purok': c.purok or '',
+        'landmark': c.landmark or '',
         'status': c.status or 'submitted',
         'priority': c.priority or 'medium',
         'sentiment': c.sentiment or 'neutral',
@@ -819,8 +825,10 @@ class ComplaintIn(BaseModel):
     description: str = Field(min_length=10, max_length=10000)
     category_id: int = Field(ge=1)
     office_id: int = Field(ge=1)
-    location_id: int = Field(ge=1)
+    location_id: int = Field(ge=1, le=31)
     location_details: str = Field(default='', max_length=250)
+    purok: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    landmark: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
 
 class ClassifyIn(BaseModel): category_id: Optional[int] = None; description: str = ''; location_id: Optional[int] = Field(default=None, ge=1, le=31)
 class StatusIn(BaseModel): status: str; response_message: Optional[str] = None
@@ -1588,43 +1596,52 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
     content_type = request.headers.get('content-type', '').lower()
     attachment_filename = None
     att_payload: Optional[tuple[bytes, str, str]] = None
-    location_details = ''
+    file_field = None
 
     if 'multipart/form-data' in content_type:
         form = await request.form()
-        title = str(form.get('title', '')).strip()
-        description = str(form.get('description', '')).strip()
-        try:
-            category_id = int(form.get('category_id', 1))
-            office_id = int(form.get('office_id', 1))
-            location_id = int(form.get('location_id', 1))
-            location_details = str(form.get('location_details', '')).strip()[:250]
-        except (ValueError, TypeError):
-            raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Invalid category, office, or location ID.'})
-
+        body = dict(form)
+        body.setdefault('category_id', 1)
+        body.setdefault('office_id', 1)
+        body['location_details'] = str(form.get('location_details', '')).strip()[:250]
         file_field = form.get('attachment')
-        if file_field and hasattr(file_field, 'filename') and file_field.filename:
-            raw_name = os.path.basename(file_field.filename)
-            content = await file_field.read()
-            att_bytes, att_mime, processed_name = _process_uploaded_attachment(content, raw_name)
-            safe_name = f"{int(time.time())}_{secrets.token_hex(4)}_{processed_name}"
-            attachment_filename = safe_name
-            att_payload = (att_bytes, att_mime, safe_name)
     else:
         try:
             body = await request.json()
-        except Exception:
-            raise HTTPException(400, detail={'code': 'BAD_REQUEST', 'message': 'Invalid JSON or multipart body.'})
-        data = ComplaintIn(**body)
-        title = data.title.strip()
-        description = data.description.strip()
-        category_id = data.category_id
-        office_id = data.office_id
-        location_id = data.location_id
-        location_details = data.location_details.strip()
+        except ValueError:
+            fail(400, 'BAD_REQUEST', 'Invalid JSON or multipart body.')
 
-    if len(title) < 3 or len(description) < 10:
-        raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Title must be at least 3 characters and description at least 10 characters.'})
+    try:
+        data = ComplaintIn.model_validate(body)
+    except ValidationError as exc:
+        details = {'.'.join(map(str, error['loc'])): error['msg'] for error in exc.errors()}
+        fail(422, 'VALIDATION_ERROR', 'Check the required complaint fields, including barangay, purok, and landmark.', details)
+
+    title = data.title.strip()
+    description = data.description.strip()
+    category_id = data.category_id
+    office_id = data.office_id
+    location_id = data.location_id
+
+    field_errors = {}
+    if len(title) < 3:
+        field_errors['title'] = 'Use at least 3 characters for the title.'
+    if len(description) < 10:
+        field_errors['description'] = 'Describe what happened in at least 10 characters.'
+    if field_errors:
+        fail(422, 'VALIDATION_ERROR', 'Check the required complaint fields.', field_errors)
+
+    if file_field and hasattr(file_field, 'filename') and file_field.filename:
+        raw_name = os.path.basename(file_field.filename)
+        content = await file_field.read()
+        try:
+            att_bytes, att_mime, processed_name = _process_uploaded_attachment(content, raw_name)
+        except HTTPException as exc:
+            message = exc.detail['message']
+            fail(exc.status_code, exc.detail['code'], message, {'attachment': message})
+        safe_name = f"{int(time.time())}_{secrets.token_hex(4)}_{processed_name}"
+        attachment_filename = safe_name
+        att_payload = (att_bytes, att_mime, safe_name)
 
     nlp = _nlp_classify(description, category_id, location_provided=location_id is not None)
     triage_status = nlp.get('triage_status', nlp.get('status', 'ROUTED'))
@@ -1654,7 +1671,9 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         office_id=primary_oid,
         co_office_ids=co_ids_str,
         location_id=location_id,
-        location_details=location_details,
+        location_details=data.location_details.strip(),
+        purok=data.purok,
+        landmark=data.landmark,
         status=initial_status,
         status_id=1,
         risk_level_id=r_id,
@@ -1859,6 +1878,8 @@ def complaint_detail(complaint_id: int, user: User = Depends(current_user), db: 
         **cj,
         'location': ', '.join(filter(None, [
             _BARANGAY_NAMES.get(c.location_id, f'Barangay {c.location_id}'),
+            f'Purok: {c.purok}' if c.purok else '',
+            f'Landmark: {c.landmark}' if c.landmark else '',
             c.location_details or '',
         ])),
         'confidence': c.confidence,

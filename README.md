@@ -43,7 +43,7 @@ List endpoints return `{ "data": { "items": [ ... ] } }`. The session is kept in
 | Endpoint | Role | Status |
 |---|---|---|
 | POST /api/auth/register, /api/auth/login | public | EP-01, EP-02 |
-| POST /api/complaints (JSON, or multipart with `attachment`; now sends `office_id`) | citizen | EP-03, updated |
+| POST /api/complaints (JSON or multipart with `attachment`. Requires `location_id` (barangay), `purok`, and `landmark`) | citizen | EP-03, updated |
 | GET /api/complaints | citizen | EP-04 |
 | GET /api/complaints/{id} | owner / assigned staff / admin | EP-05 |
 | GET /api/staff/complaints | staff | EP-06 |
@@ -57,7 +57,7 @@ List endpoints return `{ "data": { "items": [ ... ] } }`. The session is kept in
 | GET /api/notifications | all | NEW |
 | POST /api/auth/change-password `{current_password, new_password}` | all | NEW |
 
-Complaint JSON used by lists/detail: `id, title, description, category_id, office_id, location_id, status, priority, sentiment, created_at, citizen_name, attachment_name`.
+Complaint JSON used by lists/detail: `id, title, description, category_id, office_id, location_id, purok, landmark, status, priority, sentiment, created_at, citizen_name, attachment_name`.
 Detail adds `location, confidence, keywords, responses[{message, staff_name, created_at}], history[{status, note, by, at}]`.
 Status values: `submitted, received, in_progress, resolved, closed`. Legal moves: submitted to received or in_progress; received to in_progress or resolved; in_progress to resolved; resolved to closed or in_progress. Anything else returns 409.
 

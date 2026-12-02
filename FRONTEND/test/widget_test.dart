@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +15,7 @@ import 'package:cbr_citizensense/router.dart';
 import 'package:cbr_citizensense/screens/dashboard_screen.dart';
 import 'package:cbr_citizensense/screens/login_screen.dart';
 import 'package:cbr_citizensense/screens/splash_screen.dart';
+import 'package:cbr_citizensense/screens/submit_complaint_screen.dart';
 import 'package:cbr_citizensense/services/api_service.dart';
 import 'package:cbr_citizensense/tour/guided_tour.dart';
 import 'package:cbr_citizensense/tour/tour_steps.dart';
@@ -152,6 +155,171 @@ void main() {
     expect(retried, isTrue);
   });
 
+  group('Complaint validation on mobile', () {
+    Future<void> openComplaintForm(WidgetTester tester, {ApiService? api}) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      api ??= MockApiService();
+      final auth = AuthProvider(api);
+      await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+      await tester.pumpWidget(_wrapWithProviders(
+        child: const SubmitComplaintScreen(),
+        api: api,
+        auth: auth,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final description = find.widgetWithText(TextFormField, 'What happened? *');
+    final submit = find.widgetWithText(ElevatedButton, 'Submit complaint');
+
+    testWidgets('scrolls the description and required-field error into view',
+        (tester) async {
+      await openComplaintForm(tester);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      final reason = find.descendant(
+        of: description,
+        matching:
+            find.text('Describe what happened and who or what was affected.'),
+      );
+      expect(reason.hitTestable(), findsOneWidget);
+      expect(description.hitTestable(), findsOneWidget);
+      expect(find.text('Purok is required.'), findsOneWidget);
+      expect(find.text('Landmark is required.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('explains rejection under the description and clears it on edit',
+        (tester) async {
+      await openComplaintForm(tester);
+      await tester.enterText(description, 'Drain');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: description,
+          matching: find.textContaining('Use at least 20 characters.'),
+        ).hitTestable(),
+        findsOneWidget,
+      );
+
+      const text = 'aaaaaaaaaaaaaaaaaaaaaa';
+      await tester.enterText(description, text);
+      await tester.pumpAndSettle();
+
+      final reason = find.descendant(
+        of: description,
+        matching: find.text(
+            'Remove the repeated characters and explain what happened in words.'),
+      );
+      expect(reason.hitTestable(), findsOneWidget);
+      expect(tester.widget<TextFormField>(description).controller!.text, text);
+
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(reason.hitTestable(), findsOneWidget);
+
+      await tester.enterText(description, 'The drain is blocked and overflowing.');
+      await tester.pump();
+      expect(reason, findsNothing);
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows feedback beneath the description with the keyboard open',
+        (tester) async {
+      final api = _DelayedClassificationApi();
+      await openComplaintForm(tester, api: api);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      const invalid = 'superlongtextwithoutdetails';
+      await tester.enterText(description, invalid);
+      await tester.pumpAndSettle();
+
+      final reason = find.descendant(
+        of: description,
+        matching: find.textContaining('Use at least four meaningful words.'),
+      );
+      final input = find.descendant(
+        of: description,
+        matching: find.byType(EditableText),
+      );
+      expect(reason.hitTestable(), findsOneWidget);
+      expect(tester.getRect(reason).bottom, lessThan(300));
+      expect(tester.getRect(reason).top, greaterThan(tester.getRect(input).bottom));
+      expect(tester.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+      expect(tester.widget<EditableText>(input).controller.text, invalid);
+
+      await tester.enterText(description, 'Something happened last Tuesday.');
+      await tester.pumpAndSettle();
+      expect(reason, findsNothing);
+      expect(find.text('Checking description…'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      const rejected = 'Name the city service affected and explain what needs to be fixed.';
+      api.result.complete(const Classification(
+        category: '',
+        sentiment: 'neutral',
+        priority: Priority.low,
+        confidence: 0,
+        triageStatus: 'REJECTED',
+        userFeedbackMessage: rejected,
+      ));
+      await tester.pumpAndSettle();
+      final serverReason = find.descendant(
+        of: description,
+        matching: find.text(rejected),
+      );
+      expect(serverReason.hitTestable(), findsOneWidget);
+      expect(tester.getRect(serverReason).bottom, lessThan(300));
+      expect(tester.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('reveals a late server rejection after submit on mobile',
+        (tester) async {
+      final api = _DelayedClassificationApi();
+      await openComplaintForm(tester, api: api);
+      const text = 'Something happened last Tuesday.';
+      await tester.enterText(description, text);
+      await tester.pump(const Duration(milliseconds: 550));
+
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Landmark is required.'), findsOneWidget);
+
+      const reason = 'Describe which city service was affected and what help is needed.';
+      api.result.complete(const Classification(
+        category: '',
+        sentiment: 'neutral',
+        priority: Priority.low,
+        confidence: 0,
+        triageStatus: 'REJECTED',
+        userFeedbackMessage: reason,
+      ));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: description, matching: find.text(reason))
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(description.hitTestable(), findsOneWidget);
+      expect(tester.widget<TextFormField>(description).controller!.text, text);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('Login page hides How it Works and shows login fields', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -195,6 +363,57 @@ void main() {
     expect(find.textContaining('Hello,'), findsOneWidget);
   });
 
+  testWidgets('Landing announcements fit a narrow screen and can be paged',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = _AnnouncementsApi();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.dashboardFlagKey(auth.user!.id, UserRole.citizen):
+          true,
+    });
+
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.campaign_outlined).hitTestable(), findsOneWidget);
+    expect(find.text('City Announcements').hitTestable(), findsOneWidget);
+    expect(find.text('ADVISORY').hitTestable(), findsOneWidget);
+    expect(find.text('Road maintenance'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
+
+    final dialogBody = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(SingleChildScrollView),
+    );
+    await tester.drag(dialogBody, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    expect(find.text('City Announcements').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next announcement'));
+    await tester.pumpAndSettle();
+    expect(find.text('Community cleanup').hitTestable(), findsOneWidget);
+    expect(find.text('2 of 2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Previous announcement'));
+    await tester.pumpAndSettle();
+    expect(find.text('Road maintenance').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('City Announcements'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Splash screen shows logo and title, then navigates to Login', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -232,7 +451,7 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
-  testWidgets('Guided tour shows on first login, advances with Okay, skips, and stays hidden', (tester) async {
+  testWidgets('Skipping the first-login tour opens announcements once', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -240,7 +459,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
     });
-    final api = MockApiService();
+    final api = _AnnouncementsApi();
     final auth = AuthProvider(api);
     await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
     final user = auth.user!;
@@ -257,7 +476,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 800));
 
-    // First step is visible with "Okay" and "Skip".
+    // The tour opens before the announcement dialog.
+    expect(find.text('City Announcements'), findsNothing);
     expect(find.text(TourCopy.okayButton), findsOneWidget);
     expect(find.text(TourCopy.skipButton), findsOneWidget);
     expect(find.textContaining('1 of '), findsOneWidget);
@@ -281,7 +501,11 @@ void main() {
     );
     expect(seen, isTrue);
 
-    // Re-mounting DashboardScreen with flag saved does NOT show tour again.
+    expect(find.text('City Announcements').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    // Dashboard remounts do not replay the first-login welcome sequence.
     await tester.pumpWidget(_wrapWithProviders(
       auth: auth,
       api: api,
@@ -292,6 +516,57 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text(TourCopy.okayButton), findsNothing);
     expect(find.text(TourCopy.skipButton), findsNothing);
+  });
+
+  testWidgets('Finishing the tour opens the styled City Announcements dialog',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({
+      GuidedTourController.newAccountFlagKey(1, UserRole.citizen): true,
+    });
+    final api = _AnnouncementsApi();
+    final auth = AuthProvider(api);
+    await tester.runAsync(() => auth.login('citizen@gmail.com', 'password123'));
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      api: api,
+      child: const DashboardScreen(),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+
+    final next = find.text(TourCopy.okayButton);
+    expect(next, findsOneWidget);
+    final done = find.text(TourCopy.lastButton);
+    for (var step = 0;
+        step < TourCopy.citizenDashboardSteps.length && next.evaluate().isNotEmpty;
+        step++) {
+      expect(find.text('City Announcements'), findsNothing);
+      await tester.tap(next);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump(const Duration(milliseconds: 800));
+    }
+    expect(done, findsOneWidget);
+    expect(find.text('City Announcements'), findsNothing);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+
+    expect(find.text(TourCopy.skipButton), findsNothing);
+    expect(find.text('City Announcements').hitTestable(), findsOneWidget);
+    expect(find.byIcon(Icons.campaign_outlined).hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('City Announcements'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('interrupted tour stays hidden on relogin but help can replay it', (tester) async {
@@ -455,4 +730,35 @@ void main() {
     expect(find.text(TourCopy.okayButton), findsNothing);
     expect(find.byTooltip('Replay guided tour'), findsNothing);
   });
+}
+
+class _DelayedClassificationApi extends MockApiService {
+  final result = Completer<Classification>();
+
+  @override
+  Future<Classification> classify({
+    int? categoryId,
+    int? locationId,
+    required String description,
+  }) => result.future;
+}
+
+class _AnnouncementsApi extends MockApiService {
+  @override
+  Future<List<AnnouncementItem>> publicAnnouncements() async => [
+        AnnouncementItem.fromJson({
+          'id': 1,
+          'title': 'Road maintenance',
+          'content': List.filled(
+                  15, 'Use the posted detour while the city repairs the road.')
+              .join('\n\n'),
+          'category': 'Advisory',
+        }),
+        AnnouncementItem.fromJson({
+          'id': 2,
+          'title': 'Community cleanup',
+          'content': 'Meet at the public market on Saturday morning.',
+          'category': 'Event',
+        }),
+      ];
 }

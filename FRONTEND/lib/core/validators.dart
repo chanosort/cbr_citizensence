@@ -1,5 +1,63 @@
 import 'constants.dart';
 
+const kComplaintDescriptionMinLength = 20;
+
+String? validateComplaintDescription(String? value) {
+  final text = (value ?? '').trim();
+  if (text.isEmpty) {
+    return 'Describe what happened and who or what was affected.';
+  }
+  if (text.length < kComplaintDescriptionMinLength) {
+    return 'Add more detail about what happened. Use at least 20 characters.';
+  }
+  return validateComplaintDescriptionContent(text);
+}
+
+String? validateComplaintDescriptionContent(String text) {
+  if (RegExp(r'(.)\1{4,}', caseSensitive: false).hasMatch(text)) {
+    return 'Remove the repeated characters and explain what happened in words.';
+  }
+  final tokens = RegExp(r"[a-z0-9']+")
+      .allMatches(text.toLowerCase())
+      .map((match) => match.group(0)!)
+      .toList();
+  final word = RegExp(r'^[a-z]{2,}$');
+  final meaningful = tokens.where((token) =>
+      word.hasMatch(token) && !_complaintFillerWords.contains(token)).length;
+  if (meaningful < 4) {
+    return 'Use at least four meaningful words. Describe what happened and who or what was affected.';
+  }
+  final counts = <String, int>{};
+  for (final token in tokens) {
+    final count = counts.update(token, (value) => value + 1, ifAbsent: () => 1);
+    if (count >= 3 && count / tokens.length > 0.6) {
+      return 'The word "$token" is repeated too often. Explain what happened in your own words.';
+    }
+  }
+  return null;
+}
+
+// Common filler words excluded by the server's description check.
+const _complaintFillerWords = {
+  'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'is', 'it',
+  'we', 'you', 'my', 'our', 'this', 'that', 'with', 'from', 'by', 'please', 'po',
+  'sa', 'ang', 'mga', 'ug', 'og', 'kay', 'nga', 'diri', 'ako', 'kami', 'nako',
+  'mi', 'ko', 'ka', 'na', 'pa', 'yung', 'ng', 'dito', 'doon', 'ay', 'para',
+  'naman', 'si',
+};
+
+const kPurokMaxLength = 100;
+const kLandmarkMaxLength = 250;
+
+String? validateLocationPart(String? value, String label, int maxLength) {
+  final text = (value ?? '').trim();
+  if (text.isEmpty) return '$label is required.';
+  if (text.runes.length > maxLength) {
+    return '$label must be $maxLength characters or fewer.';
+  }
+  return null;
+}
+
 /// Used on the LOGIN screen: shows a hint for known role domains.
 /// Does NOT block non-domain emails — citizens may use any valid address.
 String? validateEmail(String? v) {

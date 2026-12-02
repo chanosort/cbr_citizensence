@@ -752,12 +752,16 @@ class HybridComplaintClassifier:
             for patterns in self._cat_patterns.values()
             for _, pat, _ in patterns
         )
-        if best_cat in PROHIBITED_CLASS_NAMES and not has_civic_keyword:
+        spam_prob = float(cat_probs.get(PROHIBITED_CLASS, 0.0))
+        if (
+            (best_cat in PROHIBITED_CLASS_NAMES or (spam_prob >= 0.20 and ml_top_prob < 0.75))
+            and not has_civic_keyword
+        ):
             return _rejected_result(
                 'This appears to be spam, a prank, or a non-civic request. Please describe a real city issue.',
                 category=PROHIBITED_CLASS,
                 flagged=True,
-                confidence=round(max(0.0, min(1.0, ml_top_prob)), 2),
+                confidence=round(max(0.0, min(1.0, max(ml_top_prob, spam_prob))), 2),
                 location_found=location_found,
             )
 
@@ -911,10 +915,8 @@ class HybridComplaintClassifier:
         reject_threshold = float(self.config.get('low_confidence_threshold', 0.45))
         auto_route_threshold = float(self.config.get('auto_route_confidence_threshold', 0.75))
         if confidence < reject_threshold:
-            message = 'We could not confidently identify a valid city issue. Add specific details'
-            if not location_found:
-                message += ' and include your barangay, street, or a recognizable landmark'
-            message += ' before submitting again.'
+            message = ('We could not identify the city issue. Explain what happened, '
+                       'who or what was affected, and what action is needed.')
             return _rejected_result(
                 message,
                 category=final_cat_name,
@@ -927,11 +929,6 @@ class HybridComplaintClassifier:
             triage_status = 'NEEDS_REVIEW'
             user_feedback_message = (
                 'Add more detail about what happened and the action needed. An administrator will review this before office routing.'
-            )
-        elif not location_found:
-            triage_status = 'NEEDS_REVIEW'
-            user_feedback_message = (
-                'Add a recognizable barangay, street, or landmark to the description. An administrator will review it before office routing.'
             )
         else:
             user_feedback_message = 'Your complaint is ready to be routed to the responsible office.'

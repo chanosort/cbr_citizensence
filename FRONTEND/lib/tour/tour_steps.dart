@@ -124,8 +124,8 @@ class TourCopy {
     ),
     TourStepText(
       id: 'submit_location',
-      title: 'Barangay / Location',
-      description: 'Tap to search and pick the Cabadbaran barangay where the issue happened.',
+      title: 'Incident Location',
+      description: 'Select the barangay where the issue happened, then enter its purok and a nearby landmark.',
     ),
     TourStepText(
       id: 'submit_photo',

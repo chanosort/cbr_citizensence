@@ -96,15 +96,23 @@ class PriorityMeter extends StatelessWidget {
       ),
       const SizedBox(height: 6),
       Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: Priority.values
-            .map((p) => Text(p.label,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final p in Priority.values)
+            Expanded(
+              child: Text(
+                p.label,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,
-                  color: p == priority ? p.adaptiveColor(isDark) : context.mutedCol,
+                  color: p == priority
+                      ? p.adaptiveColor(isDark)
+                      : context.mutedCol,
                   fontWeight: p == priority ? FontWeight.w800 : FontWeight.w500,
-                )))
-            .toList(),
+                ),
+              ),
+            ),
+        ],
       ),
     ]);
   }

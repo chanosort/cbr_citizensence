@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../core/constants.dart';
+import '../core/validators.dart';
 import '../core/format.dart';
 import '../models/models.dart';
 import 'mock_classifier.dart';
@@ -91,7 +92,8 @@ abstract class ApiService {
     required int categoryId,
     required int officeId,
     required int locationId,
-    String locationDetails = '',
+    required String purok,
+    required String landmark,
     PickedAttachment? attachment,
   });
 
@@ -418,7 +420,8 @@ class HttpApiService implements ApiService {
     required int categoryId,
     required int officeId,
     required int locationId,
-    String locationDetails = '',
+    required String purok,
+    required String landmark,
     PickedAttachment? attachment,
   }) async {
     final Map<String, dynamic> d;
@@ -429,7 +432,8 @@ class HttpApiService implements ApiService {
         'category_id': categoryId,
         'office_id': officeId,
         'location_id': locationId,
-        'location_details': locationDetails,
+        'purok': purok,
+        'landmark': landmark,
       });
     } else {
       final req = http.MultipartRequest('POST', _u('/api/complaints'))
@@ -440,7 +444,8 @@ class HttpApiService implements ApiService {
           'category_id': '$categoryId',
           'office_id': '$officeId',
           'location_id': '$locationId',
-          'location_details': locationDetails,
+          'purok': purok,
+          'landmark': landmark,
         })
         ..files.add(http.MultipartFile.fromBytes('attachment', attachment.bytes,
             filename: attachment.name));
@@ -453,7 +458,8 @@ class HttpApiService implements ApiService {
       categoryId: categoryId,
       officeId: officeId,
       locationId: locationId,
-      locationDetails: locationDetails,
+      purok: purok.trim(),
+      landmark: landmark.trim(),
       status: statusFrom(d['status'] as String?),
       priority: priorityFrom(d['priority'] as String?),
       sentiment: (d['sentiment'] as String?) ?? 'neutral',
@@ -1290,7 +1296,8 @@ class MockApiService implements ApiService {
     required int categoryId,
     required int officeId,
     required int locationId,
-    String locationDetails = '',
+    required String purok,
+    required String landmark,
     PickedAttachment? attachment,
   }) async {
     await _lag(900);
@@ -1319,6 +1326,11 @@ class MockApiService implements ApiService {
     if (!kBarangays.any((b) => b.id == locationId)) {
       errs['location_id'] = 'Selected location is invalid.';
     }
+    final purokError = validateLocationPart(purok, 'Purok', kPurokMaxLength);
+    final landmarkError =
+        validateLocationPart(landmark, 'Landmark', kLandmarkMaxLength);
+    if (purokError != null) errs['purok'] = purokError;
+    if (landmarkError != null) errs['landmark'] = landmarkError;
     if (attachment != null) {
       final ext = attachment.name.toLowerCase().split('.').last;
       if (!['jpg', 'jpeg', 'png', 'pdf'].contains(ext) ||
@@ -1343,6 +1355,9 @@ class MockApiService implements ApiService {
 
     final result =
         MockClassifier.classify(categoryId, d, locationProvided: true);
+    if (result.triageStatus == 'REJECTED') {
+      throw ApiException(422, 'TRIAGE_REJECTED', result.userFeedbackMessage);
+    }
     final c = Complaint(
       id: _nextId++,
       title: t,
@@ -1350,7 +1365,8 @@ class MockApiService implements ApiService {
       categoryId: categoryId,
       officeId: officeId,
       locationId: locationId,
-      locationDetails: locationDetails,
+      purok: purok.trim(),
+      landmark: landmark.trim(),
       status: ComplaintStatus.submitted,
       priority: result.priority,
       sentiment: result.sentiment,
@@ -1402,7 +1418,9 @@ class MockApiService implements ApiService {
             .firstWhere((b) => b.id == c.locationId,
                 orElse: () => kBarangays.first)
             .name,
-        c.locationDetails
+        if (c.purok.isNotEmpty) 'Purok: ${c.purok}',
+        if (c.landmark.isNotEmpty) 'Landmark: ${c.landmark}',
+        c.locationDetails,
       ].where((s) => s.isNotEmpty).join(', '),
       confidence: ml.confidence,
       keywords: ml.keywords,

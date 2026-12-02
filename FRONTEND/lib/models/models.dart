@@ -214,6 +214,8 @@ class Complaint {
   final int officeId;
   final int locationId;
   final String locationDetails;
+  final String purok;
+  final String landmark;
   final ComplaintStatus status;
   final Priority priority;
   final String sentiment;
@@ -255,6 +257,8 @@ class Complaint {
     required this.createdAt,
     this.locationId = 0,
     this.locationDetails = '',
+    this.purok = '',
+    this.landmark = '',
     this.citizenName = '',
     this.citizenEmail = '',
     this.attachmentName,
@@ -283,6 +287,8 @@ class Complaint {
         officeId: officeId,
         locationId: locationId,
         locationDetails: locationDetails,
+        purok: purok,
+        landmark: landmark,
         status: status ?? this.status,
         priority: priority,
         sentiment: sentiment,
@@ -308,6 +314,8 @@ class Complaint {
         officeId: (j['office_id'] as num?)?.toInt() ?? 7,
         locationId: (j['location_id'] as num?)?.toInt() ?? 0,
         locationDetails: (j['location_details'] as String?) ?? '',
+        purok: (j['purok'] as String?) ?? '',
+        landmark: (j['landmark'] as String?) ?? '',
         status: statusFrom(j['status'] as String?),
         priority: priorityFrom(j['priority'] as String?),
         sentiment: (j['sentiment'] as String?) ?? 'neutral',

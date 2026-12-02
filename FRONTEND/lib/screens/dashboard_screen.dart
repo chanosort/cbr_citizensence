@@ -37,17 +37,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _navReportsKey = GlobalKey();
   final _navUsersKey = GlobalKey();
   bool _tourChecked = false;
-  Future<void> _landingAnnouncements = Future<void>.value();
+  late bool _announcementsPending;
 
   @override
   void initState() {
     super.initState();
+    _announcementsPending =
+        context.read<AuthProvider>().consumeLandingAnnouncementsPrompt();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final auth = context.read<AuthProvider>();
-      if (auth.consumeLandingAnnouncementsPrompt()) {
-        _landingAnnouncements = _showLandingAnnouncements();
-      }
       context.read<DashboardProvider>().load();
       if (context.read<AuthProvider>().user?.role == UserRole.citizen) {
         context.read<DashboardProvider>().loadCitizenStats(forceClear: true);
@@ -55,10 +53,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  void _startTour({bool force = false}) {
-    if (!mounted) return;
+  Future<bool> _startTour({bool force = false, VoidCallback? onClosed}) async {
+    if (!mounted) return false;
     final user = context.read<AuthProvider>().user;
-    if (user == null || user.role != UserRole.citizen) return;
+    if (user == null || user.role != UserRole.citizen) return false;
     const steps = TourCopy.citizenDashboardSteps;
 
     final specs = [
@@ -74,23 +72,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
       TourTargetSpec(step: steps[5], key: _helpKey, align: ContentAlign.bottom),
     ];
 
-    _landingAnnouncements.then((_) {
-      if (!mounted) return;
-      GuidedTourController.startIfNeeded(
-        context,
-        flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
-        newAccountFlagKey:
-            GuidedTourController.newAccountFlagKey(user.id, user.role),
-        specs: specs,
-        force: force,
-      );
-    });
+    return GuidedTourController.startIfNeeded(
+      context,
+      flagKey: GuidedTourController.dashboardFlagKey(user.id, user.role),
+      newAccountFlagKey:
+          GuidedTourController.newAccountFlagKey(user.id, user.role),
+      specs: specs,
+      force: force,
+      onClosed: onClosed,
+    );
+  }
+
+  Future<void> _runLandingFlow() async {
+    final tourOpened = await _startTour(onClosed: _showLandingAnnouncements);
+    if (!tourOpened) await _showLandingAnnouncements();
   }
 
   Future<void> _showLandingAnnouncements() async {
+    if (!mounted || !_announcementsPending) return;
+    _announcementsPending = false;
     try {
       final items = await context.read<ApiService>().publicAnnouncements();
-      if (!mounted || items.isEmpty) return;
+      if (!mounted || items.isEmpty || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       var page = 0;
       await showDialog<void>(
         context: context,
@@ -98,66 +103,121 @@ class _DashboardScreenState extends State<DashboardScreen> {
           builder: (context, setDialogState) {
             final item = items[page];
             return AlertDialog(
-              title: const Text('City Announcements'),
-              content: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.6,
+              insetPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+              clipBehavior: Clip.antiAlias,
+              titlePadding: EdgeInsets.zero,
+              title: Container(
+                decoration: const BoxDecoration(
+                  color: AppColors.navy,
+                  border: Border(
+                    bottom: BorderSide(color: AppColors.gold, width: 3),
+                  ),
                 ),
-                child: SizedBox(
-                  width: 460,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 18, vertical: 14),
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(Icons.campaign_outlined,
+                            color: Colors.white, size: 24),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'City Announcements',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  key: ValueKey(page),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.category.toUpperCase(),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
+                      if (item.category.trim().isNotEmpty) ...[
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.accentCol.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            child: Text(
+                              item.category.toUpperCase(),
+                              style: TextStyle(
+                                color: context.accentCol,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
                         ),
+                        const SizedBox(height: 10),
+                      ],
+                      Text(
+                        item.title,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        item.title,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                        item.content,
+                        style: TextStyle(color: context.mutedCol, height: 1.5),
                       ),
-                      const SizedBox(height: 10),
-                      Flexible(
-                        child: SingleChildScrollView(child: Text(item.content)),
-                      ),
-                      if (items.length > 1) ...[
-                        const SizedBox(height: 14),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            TextButton.icon(
-                              onPressed: page == 0
-                                  ? null
-                                  : () => setDialogState(() => page--),
-                              icon: const Icon(Icons.chevron_left),
-                              label: const Text('Previous'),
-                            ),
-                            Text('${page + 1} of ${items.length}'),
-                            TextButton.icon(
-                              onPressed: page == items.length - 1
-                                  ? null
-                                  : () => setDialogState(() => page++),
-                              icon: const Icon(Icons.chevron_right),
-                              label: const Text('Next'),
-                            ),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
                 ),
               ),
+              actionsPadding: const EdgeInsets.fromLTRB(12, 0, 16, 12),
+              actionsAlignment: items.length > 1
+                  ? MainAxisAlignment.spaceBetween
+                  : MainAxisAlignment.end,
               actions: [
-                TextButton(
+                if (items.length > 1)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous announcement',
+                        onPressed: page == 0
+                            ? null
+                            : () => setDialogState(() => page--),
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      Text(
+                        '${page + 1} of ${items.length}',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      IconButton(
+                        tooltip: 'Next announcement',
+                        onPressed: page == items.length - 1
+                            ? null
+                            : () => setDialogState(() => page++),
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
+                  ),
+                FilledButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
                   child: const Text('Continue'),
                 ),
@@ -181,6 +241,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (dash.loading && data == null) {
       body = const Center(child: CircularProgressIndicator());
     } else if (dash.error != null) {
+      if (_announcementsPending) {
+        WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _showLandingAnnouncements());
+      }
       body = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.cloud_off_rounded, size: 40, color: context.mutedCol),
@@ -199,7 +263,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final dashboardProvider = context.read<DashboardProvider>();
       if (!_tourChecked) {
         _tourChecked = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _startTour());
+        WidgetsBinding.instance.addPostFrameCallback((_) => _runLandingFlow());
       }
       body = _Content(
         data: data,

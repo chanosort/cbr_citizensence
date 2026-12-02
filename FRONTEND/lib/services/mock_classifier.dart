@@ -1,4 +1,5 @@
 import '../core/constants.dart';
+import '../core/validators.dart';
 import '../models/models.dart';
 
 /// Offline NLP classifier for auto-categorization and priority/sentiment analysis.
@@ -24,8 +25,9 @@ class MockClassifier {
     final text = description.toLowerCase();
     bool has(String pattern) => RegExp(pattern).hasMatch(text);
 
-    if (has(r'\b(?:kasingkasing|heart)\b') &&
-        has(r'\b(?:nagbuwag|buwag|uyab|break(?:ing)? up)\b')) {
+    if (has(r'\b(?:kasingkasing|heart|puso)\b') &&
+        has(r'\b(?:nagbuwag|buwag|uyab|break(?:ing)? up)\b') &&
+        has(r'\b(?:nasunog|burning|burned)\b')) {
       return 'This describes figurative heartbreak, not a city service issue.';
     }
     if (has(r'\b(?:baha|flood)\b') && has(r'\b(?:luha|tears)\b')) {
@@ -390,35 +392,15 @@ class MockClassifier {
         jokeWords: const ['figurative or impossible request'],
       );
     }
-    final meaningfulWords = RegExp(r"[\p{L}']+", unicode: true)
-        .allMatches(description.toLowerCase())
-        .map((m) => m.group(0)!)
-        .where((w) =>
-            w.length > 1 &&
-            !const {
-              'the',
-              'and',
-              'nga',
-              'ang',
-              'mga',
-              'sa',
-              'ako',
-              'po',
-              'diri',
-              'dito'
-            }.contains(w))
-        .length;
-    if (meaningfulWords < 4 ||
-        RegExp(r'(.)\1{4,}', caseSensitive: false).hasMatch(description)) {
-      const message =
-          'Please describe a real city service issue using at least four meaningful words.';
-      return const Classification(
+    final descriptionError = validateComplaintDescriptionContent(description);
+    if (descriptionError != null) {
+      return Classification(
         category: 'Invalid_or_Spam',
         sentiment: 'neutral',
         priority: Priority.low,
         confidence: 0,
         triageStatus: 'REJECTED',
-        userFeedbackMessage: message,
+        userFeedbackMessage: descriptionError,
       );
     }
     final cat = categoryById(categoryId);
@@ -492,22 +474,13 @@ class MockClassifier {
       }
     }
     final officeNames = allOfficeIds.map((id) => officeById(id).name).toList();
-    final hasLocation = locationProvided || kBarangays.any((barangay) =>
-            RegExp('\\b${RegExp.escape(barangay.name.toLowerCase())}\\b')
-                .hasMatch(text)) ||
-        RegExp(r'\b(?:street|st\.?|road|rd\.?|avenue|ave\.?|bridge|market|park|plaza|school|hall)\b')
-            .hasMatch(text) ||
-        RegExp(r'\b(?:carmen|nazareth|lapasan|kauswagan|divisoria|gaston park)\b')
-            .hasMatch(text);
     final triageStatus = confidence < .45
         ? 'REJECTED'
-        : (confidence < .5 || !hasLocation ? 'NEEDS_REVIEW' : 'ROUTED');
+        : (confidence < .5 ? 'NEEDS_REVIEW' : 'ROUTED');
     final feedback = triageStatus == 'REJECTED'
-        ? 'Please add details about a real city issue.'
+        ? 'We could not identify a city issue. Explain what happened and what action is needed.'
         : triageStatus == 'NEEDS_REVIEW'
-            ? (!hasLocation
-                ? 'Add a recognizable barangay, street, or landmark so the issue can be located.'
-                : 'Add more detail. An administrator will review this before office routing.')
+            ? 'Add more detail. An administrator will review this before office routing.'
             : 'Your complaint is ready to be routed.';
     final officeAssignmentAllowed = triageStatus == 'ROUTED';
 

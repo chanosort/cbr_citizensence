@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -60,17 +61,21 @@ class GuidedTourController {
   }
 
   /// Starts a tour if [flagKey] has not been seen yet (or if [force] is true).
+  /// Returns whether the tour opened and calls [onClosed] after it is dismissed.
   /// Skips any step whose target [GlobalKey] is not currently mounted.
-  static Future<void> startIfNeeded(
+  static Future<bool> startIfNeeded(
     BuildContext context, {
     required String flagKey,
     required List<TourTargetSpec> specs,
     String? newAccountFlagKey,
     bool force = false,
+    VoidCallback? onClosed,
   }) async {
-    if (!force && await hasSeen(flagKey)) return;
-    if (!force && newAccountFlagKey != null && !await hasSeen(newAccountFlagKey)) return;
-    if (!context.mounted) return;
+    if (!force && await hasSeen(flagKey)) return false;
+    if (!force && newAccountFlagKey != null && !await hasSeen(newAccountFlagKey)) {
+      return false;
+    }
+    if (!context.mounted) return false;
 
     // Keep only targets whose widget is currently mounted with a render box.
     final mountedSpecs = specs.where((s) {
@@ -80,11 +85,11 @@ class GuidedTourController {
       return ro is RenderBox && ro.hasSize;
     }).toList();
 
-    if (mountedSpecs.isEmpty) return;
+    if (mountedSpecs.isEmpty) return false;
 
     // Scroll the first target into view (alignment ~0.25 leaves room below).
     await _ensureVisible(mountedSpecs.first.key);
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
 
     final total = mountedSpecs.length;
     final targets = <TargetFocus>[];
@@ -134,15 +139,21 @@ class GuidedTourController {
       );
     }
 
+    void completeTour() {
+      markSeen(flagKey);
+      // The coach removes its overlay right after this callback returns.
+      if (onClosed != null) scheduleMicrotask(onClosed);
+    }
+
     final coach = TutorialCoachMark(
       targets: targets,
       colorShadow: _navy,
       opacityShadow: 0.84,
       hideSkip: true,
       paddingFocus: 8,
-      onFinish: () => markSeen(flagKey),
+      onFinish: completeTour,
       onSkip: () {
-        markSeen(flagKey);
+        completeTour();
         return true;
       },
     );
@@ -151,8 +162,9 @@ class GuidedTourController {
     // closes the app before finishing, don't launch it automatically again.
     // The help icon can still replay it with force: true.
     await markSeen(flagKey);
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     coach.show(context: context);
+    return true;
   }
 
   static Future<void> _ensureVisible(GlobalKey key) async {

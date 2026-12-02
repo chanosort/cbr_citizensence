@@ -61,7 +61,7 @@ const _sections = <(String, String)>[
     '6. Data Privacy Notice (R.A. 10173 Compliance)',
     'In accordance with Republic Act No. 10173 (Data Privacy Act of 2012), the City Government of '
     'Cabadbaran is committed to safeguarding your personal data:\n'
-    '• Information Collected: Full name, verified email, barangay location, complaint narrative, '
+    '• Information Collected: Full name, verified email, incident location (barangay, purok, and landmark), complaint narrative, '
     'attached media, status update logs, and authentication timestamps.\n'
     '• Purpose of Processing: To verify complainant identity, route complaints to appropriate city departments, '
     'coordinate field investigations, communicate status updates, and generate anonymized city analytics.\n'

@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS complaints_tbl (
     category_id             INTEGER        DEFAULT 1,
     location_id             INTEGER        DEFAULT 1,
     location_details        VARCHAR(250),
+    purok                   VARCHAR(100),
+    landmark                VARCHAR(250),
     risk_level_id           INTEGER        DEFAULT 2,
     status_id               INTEGER        DEFAULT 1,
     title                   VARCHAR(200)   NOT NULL,
