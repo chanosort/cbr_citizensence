@@ -110,6 +110,7 @@ class ComplaintRow(Base):
     office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     category_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     location_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
+    location_details: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
     risk_level_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=2)
     status_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
     title: Mapped[str] = mapped_column(String(200))
@@ -268,6 +269,7 @@ def _run_migrations(db_engine):
                 ('flagged', 'BOOLEAN DEFAULT FALSE'),
                 ('flag_reason', 'TEXT'),
                 ('needs_review', 'BOOLEAN DEFAULT FALSE'),
+                ('location_details', 'VARCHAR(250)'),
             ]
         ] + [
             'ALTER TABLE citizensense_users_tbl ADD COLUMN avatar_url VARCHAR(255)',
@@ -355,10 +357,15 @@ def _notify_new_complaint(db: Session, complaint: 'ComplaintRow', submitter: 'Us
     except Exception as e:
         print(f'[notify] new_complaint error: {e}')
 
-def _notify_status_change(db: Session, complaint: 'ComplaintRow', new_status: str, changed_by: 'User'):
+def _notify_status_change(
+    db: Session,
+    complaint: 'ComplaintRow',
+    new_status: str,
+    changed_by: 'User',
+    office_id: Optional[int] = None,
+):
     """
-    When a complaint's overall status changes:
-     - Notify the citizen who submitted it
+    Notify the citizen about an overall status transition or an office-specific update.
     """
     try:
         status_labels = {
@@ -369,9 +376,14 @@ def _notify_status_change(db: Session, complaint: 'ComplaintRow', new_status: st
             'closed': 'has been closed',
         }
         label = status_labels.get(new_status, f'is now {new_status}')
-        text = f"Your complaint \"{complaint.title[:60]}\" {label}."
-        if complaint.response_message:
-            text += f" Response: {complaint.response_message[:100]}"
+        if office_id is not None:
+            office_name = _OFFICE_NAMES.get(office_id, f'Office {office_id}')
+            text = f"Update from {office_name} on your complaint \"{complaint.title[:60]}\": "
+            text += (complaint.response_message or 'The office updated its progress.')[:180]
+        else:
+            text = f"Your complaint \"{complaint.title[:60]}\" {label}."
+            if complaint.response_message:
+                text += f" Response: {complaint.response_message[:100]}"
 
         _push_notification(db, complaint.citizen_id, complaint.id, 'status_update', text)
         db.commit()
@@ -737,6 +749,7 @@ def complaint_json(c: ComplaintRow, db: Session, user_obj=None, mask_citizen: bo
         'office_id': c.office_id or 1,
         'co_office_ids': co_ids,
         'location_id': c.location_id or 1,
+        'location_details': c.location_details or '',
         'status': c.status or 'submitted',
         'priority': c.priority or 'medium',
         'sentiment': c.sentiment or 'neutral',
@@ -807,8 +820,9 @@ class ComplaintIn(BaseModel):
     category_id: int = Field(ge=1)
     office_id: int = Field(ge=1)
     location_id: int = Field(ge=1)
+    location_details: str = Field(default='', max_length=250)
 
-class ClassifyIn(BaseModel): category_id: Optional[int] = None; description: str
+class ClassifyIn(BaseModel): category_id: Optional[int] = None; description: str = ''; location_id: Optional[int] = Field(default=None, ge=1, le=31)
 class StatusIn(BaseModel): status: str; response_message: Optional[str] = None
 class ChangePasswordIn(BaseModel): current_password: str; new_password: str = Field(min_length=8, max_length=128)
 class MessageIn(BaseModel): message: str = Field(min_length=1, max_length=1000)
@@ -1481,17 +1495,29 @@ _OFFICE_NAMES = {
     6: 'City Public Safety Office (PSO)',
     7: "City Mayor's Office",
 }
+_BARANGAY_NAMES = {
+    1: 'Antonio Luna', 2: 'Bay-ang', 3: 'Bayabas', 4: 'Caasinan',
+    5: 'Cabinet', 6: 'Calamba', 7: 'Calibunan', 8: 'Comagascas',
+    9: 'Concepcion', 10: 'Del Pilar', 11: 'Katugasan', 12: 'Kauswagan',
+    13: 'La Union', 14: 'Mabini', 15: 'Mahaba', 16: 'Poblacion 1',
+    17: 'Poblacion 2', 18: 'Poblacion 3', 19: 'Poblacion 4',
+    20: 'Poblacion 5', 21: 'Poblacion 6', 22: 'Poblacion 7',
+    23: 'Poblacion 8', 24: 'Poblacion 9', 25: 'Poblacion 10',
+    26: 'Poblacion 11', 27: 'Poblacion 12', 28: 'Puting Bato',
+    29: 'Sanghan', 30: 'Soriano', 31: 'Tolosa',
+}
 
-def _nlp_classify(description: str, category_id: Optional[int] = None):
+def _nlp_classify(description: str, category_id: Optional[int] = None,
+                  location_provided: bool = False):
     """
     Hybrid TF-IDF + Multinomial Naive Bayes + Word-Boundary NLP classifier.
     """
-    return ml_classifier.classify(description, category_id)
+    return ml_classifier.classify(description, category_id, location_provided)
 
 
 @app.post('/api/complaints/classify')
 def classify(data: ClassifyIn, user: User = Depends(current_user)):
-    result = _nlp_classify(data.description, data.category_id)
+    result = _nlp_classify(data.description, data.category_id, data.location_id is not None)
     return ok(result)
 
 # ─── Complaints ───────────────────────────────────────────────────────────────
@@ -1562,6 +1588,7 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
     content_type = request.headers.get('content-type', '').lower()
     attachment_filename = None
     att_payload: Optional[tuple[bytes, str, str]] = None
+    location_details = ''
 
     if 'multipart/form-data' in content_type:
         form = await request.form()
@@ -1571,6 +1598,7 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
             category_id = int(form.get('category_id', 1))
             office_id = int(form.get('office_id', 1))
             location_id = int(form.get('location_id', 1))
+            location_details = str(form.get('location_details', '')).strip()[:250]
         except (ValueError, TypeError):
             raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Invalid category, office, or location ID.'})
 
@@ -1593,14 +1621,26 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         category_id = data.category_id
         office_id = data.office_id
         location_id = data.location_id
+        location_details = data.location_details.strip()
 
     if len(title) < 3 or len(description) < 10:
         raise HTTPException(422, detail={'code': 'VALIDATION_ERROR', 'message': 'Title must be at least 3 characters and description at least 10 characters.'})
 
-    nlp = _nlp_classify(description, category_id)
+    nlp = _nlp_classify(description, category_id, location_provided=location_id is not None)
+    triage_status = nlp.get('triage_status', nlp.get('status', 'ROUTED'))
+    if triage_status == 'REJECTED':
+        raise HTTPException(422, detail={
+            'code': 'TRIAGE_REJECTED',
+            'message': nlp.get('user_feedback_message') or 'Please describe a real city issue before submitting.',
+            'details': {'triage_status': triage_status},
+        })
     is_flagged = bool(nlp.get('flagged', False))
-    needs_review = bool(nlp.get('needs_review', False)) and not is_flagged
-    all_oids = [] if (is_flagged or needs_review) else nlp.get('assigned_offices', [office_id])
+    needs_review = triage_status == 'NEEDS_REVIEW' or (bool(nlp.get('needs_review', False)) and not is_flagged)
+    all_oids = [] if (is_flagged or needs_review) else list(nlp.get('assigned_offices') or [office_id])
+    # The citizen may change the suggested primary office in the form. Honor
+    # that choice while preserving any additional offices detected by triage.
+    if not is_flagged and not needs_review and office_id in _OFFICE_NAMES and office_id not in all_oids:
+        all_oids.insert(0, office_id)
     primary_oid = None if (is_flagged or needs_review) else (all_oids[0] if all_oids else office_id)
     co_ids_str = ",".join(str(o) for o in all_oids if o != primary_oid)
     risk_map = {'low': 1, 'medium': 2, 'high': 3, 'critical': 4}
@@ -1614,6 +1654,7 @@ async def create_complaint(request: Request, user: User = Depends(current_user),
         office_id=primary_oid,
         co_office_ids=co_ids_str,
         location_id=location_id,
+        location_details=location_details,
         status=initial_status,
         status_id=1,
         risk_level_id=r_id,
@@ -1816,7 +1857,10 @@ def complaint_detail(complaint_id: int, user: User = Depends(current_user), db: 
         office_resps = [{'message': c.response_message, 'staff_name': _OFFICE_NAMES.get(c.office_id, 'Assigned Office'), 'created_at': iso(c.date_resolved or c.created_at)}]
     return ok({
         **cj,
-        'location': str(c.location_id),
+        'location': ', '.join(filter(None, [
+            _BARANGAY_NAMES.get(c.location_id, f'Barangay {c.location_id}'),
+            c.location_details or '',
+        ])),
         'confidence': c.confidence,
         'keywords': [],
         'assigned_offices': get_assigned_offices(db, ComplaintOffice, c.id),
@@ -1935,6 +1979,13 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
         'closed': [],
     }
     if data.status not in legal.get(c.status, []): raise HTTPException(409, detail={'code': 'INVALID_TRANSITION', 'message': 'This status change is not allowed.', 'details': {}})
+    response_text = (data.response_message or '').strip()
+    if data.response_message is not None and len(response_text) < 10:
+        raise HTTPException(422, detail={
+            'code': 'VALIDATION_ERROR',
+            'message': 'Please provide a useful progress update of at least 10 characters.',
+            'details': {'response_message': 'Describe what your office is doing or what happens next.'},
+        })
     status_map = {'submitted': 1, 'received': 1, 'needs_review': 1, 'flagged': 1, 'reviewed': 2, 'in_progress': 2, 'resolved': 3, 'closed': 4}
     old_status = c.status
     target_oid = user.office_id if user.role == 'staff' and user.office_id else (c.office_id or 1)
@@ -1942,7 +1993,7 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
         record_office_response(
             db, ComplaintOffice, ComplaintResponse, c,
             office_id=target_oid, staff_id=user.id,
-            message=data.response_message or f'Marked {data.status} by office.',
+            message=response_text or f'Marked {data.status} by office.',
             mark_office_resolved=(data.status == 'resolved'),
             target_office_status=data.status,
         )
@@ -1951,18 +2002,21 @@ def update_status(complaint_id: int, data: StatusIn, user: User = Depends(curren
         c.status_id = status_map.get(data.status, c.status_id)
         if data.status == 'closed':
             c.date_resolved = datetime.now(timezone.utc)
-        if data.response_message and data.response_message.strip():
+        if response_text:
             record_office_response(
                 db, ComplaintOffice, ComplaintResponse, c,
                 office_id=target_oid, staff_id=user.id,
-                message=data.response_message.strip(),
+                message=response_text,
                 mark_office_resolved=False,
                 preserve_overall_status=True,
             )
     db.commit()
     # ── Notify the citizen only when the overall status actually changed ──
+    office_response_sent = data.status in ('reviewed', 'resolved') or bool(response_text)
     if c.status != old_status and c.status in ('received', 'reviewed', 'in_progress', 'resolved', 'closed'):
-        _notify_status_change(db, c, c.status, user)
+        _notify_status_change(db, c, c.status, user, target_oid if office_response_sent else None)
+    elif office_response_sent:
+        _notify_status_change(db, c, c.status, user, target_oid)
     _log_activity(db, user, 'update_status', f'{user.name} ({user.role}) requested {data.status} on complaint #{c.id} (overall: {old_status} -> {c.status}).', 'complaint', c.id)
     return ok({'message': 'Status updated.', 'status': c.status})
 

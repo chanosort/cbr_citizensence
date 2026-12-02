@@ -97,7 +97,8 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
     return list;
   }
 
-  bool get _hasFilters => _status != null || _priority != null || _search.text.trim().isNotEmpty;
+  bool get _hasFilters =>
+      _status != null || _priority != null || _search.text.trim().isNotEmpty;
 
   void _clear() => setState(() {
         _status = null;
@@ -122,7 +123,9 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           const SizedBox(height: 12),
           ElevatedButton(
             onPressed: _load,
-            child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Try again')),
+            child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Text('Try again')),
           ),
         ]),
       );
@@ -134,18 +137,22 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
         children: [
           _controls(items.length),
           const SizedBox(height: 14),
-          if (items.isEmpty) _empty() else ...[
+          if (items.isEmpty)
+            _empty()
+          else ...[
             for (final c in visible)
               _ComplaintTile(
                 c: c,
                 showCitizen: _role != UserRole.citizen,
                 showId: _role != UserRole.citizen,
+                isStaff: _role == UserRole.staff,
               ),
             if (items.length > visible.length)
               Center(
                 child: TextButton(
                   onPressed: () => setState(() => _shown += _pageSize),
-                  child: Text('Show more (${items.length - visible.length} left)'),
+                  child:
+                      Text('Show more (${items.length - visible.length} left)'),
                 ),
               ),
           ],
@@ -171,7 +178,10 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton(tooltip: 'Refresh', onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+        IconButton(
+            tooltip: 'Refresh',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded)),
       ]),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
@@ -183,7 +193,11 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
             _shown = _pageSize;
           }),
         ),
-        for (final s in ComplaintStatus.values)
+        for (final s in ComplaintStatus.values.where((s) =>
+            _role != UserRole.staff ||
+            (s != ComplaintStatus.flagged &&
+                s != ComplaintStatus.needsReview &&
+                s != ComplaintStatus.reviewed)))
           ChoiceChip(
             label: Text(s.label),
             selected: _status == s,
@@ -194,41 +208,52 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
           ),
       ]),
       const SizedBox(height: 12),
-      Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        SizedBox(
-          width: 190,
-          child: DropdownButtonFormField<Priority?>(
-            key: ValueKey('prio-$_filterVersion'),
-            initialValue: _priority,
-            isDense: true,
-            decoration: const InputDecoration(labelText: 'Priority', isDense: true),
-            items: [
-              const DropdownMenuItem<Priority?>(value: null, child: Text('All priorities')),
-              for (final p in Priority.values) DropdownMenuItem<Priority?>(value: p, child: Text(p.label)),
-            ],
-            onChanged: (v) => setState(() {
-              _priority = v;
-              _shown = _pageSize;
-            }),
-          ),
-        ),
-        SizedBox(
-          width: 190,
-          child: DropdownButtonFormField<bool>(
-            initialValue: _byPriority,
-            isDense: true,
-            decoration: const InputDecoration(labelText: 'Sort by', isDense: true),
-            items: const [
-              DropdownMenuItem(value: false, child: Text('Newest first')),
-              DropdownMenuItem(value: true, child: Text('Highest priority')),
-            ],
-            onChanged: (v) => setState(() => _byPriority = v ?? false),
-          ),
-        ),
-        if (_role != UserRole.citizen)
-          Text('$count complaint${count == 1 ? '' : 's'}', style: TextStyle(color: context.mutedCol)),
-        if (_hasFilters) TextButton(onPressed: _clear, child: const Text('Clear filters')),
-      ]),
+      Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 190,
+              child: DropdownButtonFormField<Priority?>(
+                key: ValueKey('prio-$_filterVersion'),
+                initialValue: _priority,
+                isDense: true,
+                decoration:
+                    const InputDecoration(labelText: 'Priority', isDense: true),
+                items: [
+                  const DropdownMenuItem<Priority?>(
+                      value: null, child: Text('All priorities')),
+                  for (final p in Priority.values)
+                    DropdownMenuItem<Priority?>(value: p, child: Text(p.label)),
+                ],
+                onChanged: (v) => setState(() {
+                  _priority = v;
+                  _shown = _pageSize;
+                }),
+              ),
+            ),
+            SizedBox(
+              width: 190,
+              child: DropdownButtonFormField<bool>(
+                initialValue: _byPriority,
+                isDense: true,
+                decoration:
+                    const InputDecoration(labelText: 'Sort by', isDense: true),
+                items: const [
+                  DropdownMenuItem(value: false, child: Text('Newest first')),
+                  DropdownMenuItem(
+                      value: true, child: Text('Highest priority')),
+                ],
+                onChanged: (v) => setState(() => _byPriority = v ?? false),
+              ),
+            ),
+            if (_role != UserRole.citizen)
+              Text('$count complaint${count == 1 ? '' : 's'}',
+                  style: TextStyle(color: context.mutedCol)),
+            if (_hasFilters)
+              TextButton(onPressed: _clear, child: const Text('Clear filters')),
+          ]),
     ]);
   }
 
@@ -245,13 +270,18 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
         child: Column(children: [
           Icon(Icons.inbox_outlined, size: 40, color: context.mutedCol),
           const SizedBox(height: 10),
-          Text(filtered ? 'No complaints match these filters.' : 'No complaints yet.',
+          Text(
+              filtered
+                  ? 'No complaints match these filters.'
+                  : 'No complaints yet.',
               style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           if (filtered)
             TextButton(onPressed: _clear, child: const Text('Clear filters'))
           else if (_role == UserRole.citizen)
-            TextButton(onPressed: () => context.go('/submit-complaint'), child: const Text('Submit a complaint'))
+            TextButton(
+                onPressed: () => context.go('/submit-complaint'),
+                child: const Text('Submit a complaint'))
           else
             Text('New complaints routed here will appear in this list.',
                 style: TextStyle(color: context.mutedCol)),
@@ -262,10 +292,15 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
 }
 
 class _ComplaintTile extends StatelessWidget {
-  const _ComplaintTile({required this.c, required this.showCitizen, required this.showId});
+  const _ComplaintTile(
+      {required this.c,
+      required this.showCitizen,
+      required this.showId,
+      this.isStaff = false});
   final Complaint c;
   final bool showCitizen;
   final bool showId;
+  final bool isStaff;
 
   @override
   Widget build(BuildContext context) {
@@ -290,67 +325,85 @@ class _ComplaintTile extends StatelessWidget {
               border: Border.all(color: context.borderCol),
             ),
             child: IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Container(
-                  width: 6,
-                  decoration: BoxDecoration(
-                    color: c.priority.adaptiveColor(context.isDark),
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                      const SizedBox(height: 4),
-                      Text(meta, style: TextStyle(color: context.mutedCol, fontSize: 12)),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          PriorityChip(c.priority),
-                          StatusChip(c.status),
-                          if (c.hasAttachment)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: context.panelBg,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: context.borderCol),
-                              ),
-                              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(
-                                  c.isImageAttachment
-                                      ? Icons.photo_camera_rounded
-                                      : Icons.attach_file_rounded,
-                                  size: 13,
-                                  color: context.accentCol,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  c.isImageAttachment ? 'Photo Proof' : 'Attached Proof',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: context.accentCol,
-                                  ),
-                                ),
-                              ]),
-                            ),
-                        ],
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 6,
+                      decoration: BoxDecoration(
+                        color: c.priority.adaptiveColor(context.isDark),
+                        borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(16)),
                       ),
-                    ]),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Icon(Icons.chevron_right_rounded, color: context.mutedCol),
-                ),
-              ]),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15)),
+                              const SizedBox(height: 4),
+                              Text(meta,
+                                  style: TextStyle(
+                                      color: context.mutedCol, fontSize: 12)),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  PriorityChip(c.priority),
+                                  StatusChip(c.status, staffView: isStaff),
+                                  if (c.hasAttachment)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: context.panelBg,
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                            color: context.borderCol),
+                                      ),
+                                      child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              c.isImageAttachment
+                                                  ? Icons.photo_camera_rounded
+                                                  : Icons.attach_file_rounded,
+                                              size: 13,
+                                              color: context.accentCol,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              c.isImageAttachment
+                                                  ? 'Photo Proof'
+                                                  : 'Attached Proof',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: context.accentCol,
+                                              ),
+                                            ),
+                                          ]),
+                                    ),
+                                ],
+                              ),
+                            ]),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Icon(Icons.chevron_right_rounded,
+                          color: context.mutedCol),
+                    ),
+                  ]),
             ),
           ),
         ),

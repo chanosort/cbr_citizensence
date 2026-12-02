@@ -46,7 +46,19 @@ OFFICE_NAMES: Dict[int, str] = {
 
 ALL_OFFICE_IDS: List[int] = sorted(OFFICE_NAMES.keys())
 
-PROHIBITED_CLASS = 'Prohibited / Invalid'
+# High precision, multilingual cues for joint handling. These only add offices
+# when the description explicitly mentions a second kind of issue.
+_JOINT_OFFICE_CUES = {
+    1: ('pothole', 'lubak', 'lungag', 'libaong', 'kalsada', 'karsada', 'dalan', 'tulay', 'taytayan', 'manhole', 'sirang tubo', 'broken pipe', 'water leak', 'barado ang kanal', 'baradong kanal', 'barado nga kanal', 'clogged drainage', 'drainage maintenance'),
+    2: ('dengue', 'lamok', 'mosquito', 'mosquitoes', 'paak', 'magpaak', 'napaakan', 'kagat ng aso', 'napaakan ug iro', 'hospital', 'ospital', 'health center', 'food poisoning'),
+    3: ('basura', 'garbage', 'trash', 'waste', 'illegal dumping', 'polusyon', 'pollution', 'tree hazard', 'fallen tree'),
+    4: ('ayuda', 'financial assistance', 'tulong pinansyal', 'senior citizen', 'solo parent', 'child abuse', 'homeless'),
+    5: ('baha', 'bumaha', 'binaha', 'nagbaha', 'flood', 'flooding', 'flash flood', 'overflowing', 'water rising', 'evacuation', 'rescue', 'landslide', 'pagguho ng lupa'),
+    6: ('motor', 'motorsiklo', 'motorcycle', 'aksidente', 'accident', 'disgrasya', 'bangga', 'collision', 'trapiko', 'traffic', 'illegal parking', 'road obstruction'),
+}
+
+PROHIBITED_CLASS = 'Invalid_or_Spam'
+PROHIBITED_CLASS_NAMES = {PROHIBITED_CLASS, 'Prohibited / Invalid'}
 
 # Category Name -> (category_id, default_office_id, multilingual_keywords)
 NLP_CATEGORIES: Dict[str, Tuple[int, int, List[str]]] = {
@@ -94,10 +106,11 @@ NLP_CATEGORIES: Dict[str, Tuple[int, int, List[str]]] = {
     'Health Concerns': (5, 2, [
         'sakit', 'hilanat', 'dengue', 'health center', 'tambalanan', 'tambal', 'doktor',
         'bakuna', 'iro nga laag', 'napaakan ug iro', 'kagat sa iro', 'rabies',
-        'kalibanga', 'pan-os nga pagkaon', 'hilo sa pagkaon', 'ilaga', 'lamok',
-        'daghang lamok', 'patay nga hayop', 'lagnat', 'ospital', 'gamot', 'asong gala',
+        'kalibanga', 'pan-os nga pagkaon', 'hilo sa pagkaon', 'ilaga', 'lamok', 'mga lamok',
+        'paak', 'magpaak', 'kagat sa lamok', 'daghang lamok', 'patay nga hayop', 'lagnat', 'ospital', 'gamot', 'asong gala',
         'nakagat ng aso', 'kagat ng aso', 'pagtatae', 'food poisoning', 'sirang pagkain',
-        'maraming lamok', 'health', 'hospital', 'clinic', 'medicine', 'disease', 'illness',
+        'maraming lamok', 'kagat ng lamok', 'kinakagat ng lamok', 'health', 'hospital', 'clinic', 'medicine', 'disease', 'illness',
+        'mosquito', 'mosquitoes', 'mosquito bite', 'mosquito bites',
         'dog bite', 'stray dog', 'stray dogs', 'food safety', 'contamination', 'unsanitary',
         'pest', 'rodent', 'mosquito', 'public health', 'dead animal', 'diarrhea', 'outbreak',
         'appointment', 'checkup', 'consultation', 'patient', 'nurse', 'doctor', 'rushed',
@@ -108,6 +121,7 @@ NLP_CATEGORIES: Dict[str, Tuple[int, int, List[str]]] = {
         'pusil', 'buto sa pusil', 'droga', 'shabu', 'hubog nga nanggubot', 'hulga',
         'nag-away', 'snatcher', 'vandalism', 'nagsugal', 'curfew', 'magnanakaw', 'nakawan',
         'kaguluhan', 'suntukan', 'saksakan', 'baril', 'lasing na nagwawala', 'tanod',
+        'sunog', 'sunog sa balay', 'sunog sa merkado', 'fire', 'fire incident', 'fire emergency',
         'theft', 'robbery', 'burglar', 'fight', 'violence', 'stabbing', 'gunshot',
         'shooting', 'illegal drugs', 'public intoxication', 'threat', 'peace and order',
         'graffiti', 'public drinking', 'lost and found', 'harassment', 'brawl', 'crime',
@@ -272,6 +286,12 @@ _POSITIVE_PHRASES = [
 ]
 
 PROHIBITED_SAMPLE_TEXTS: List[str] = [
+    'tabang nasunog akong kasingkasing sa kasakit kay nagbuwag mi sa akong uyab diri sa divisoria',
+    'baha na po ng luha dito sa kwarto ko kasi hindi pa rin ako pinapansin ng crush ko',
+    'i would like to report a robbery at gaston park someone stole my heart and has not returned it',
+    'ireklamo nako ang mga lamok diri sa among barangay kay sige rag paak bisan walay business permit',
+    'paki tow naman po yung feelings ko sa kanya illegal parking na kasi masyado',
+    'the sun is way too hot today can the city engineering office please turn down the brightness',
     'haha hahaha lol just testing this app for fun',
     'this is a test complaint sample only please ignore',
     'asdf qwerty zxcvbn 123456 blah blah blah',
@@ -381,7 +401,8 @@ def load_classifier_config(config_path: str = DEFAULT_CONFIG_PATH) -> dict:
     defaults = {
         'multi_label_threshold': 0.4,
         'min_top_office_score': 0.25,
-        'low_confidence_threshold': 0.35,
+        'low_confidence_threshold': 0.45,
+        'auto_route_confidence_threshold': 0.75,
         'max_features': 60000,
         'prohibited_class_name': PROHIBITED_CLASS,
         'prohibited_keywords': [],
@@ -398,6 +419,101 @@ def load_classifier_config(config_path: str = DEFAULT_CONFIG_PATH) -> dict:
 
 def _tokenize(text: str) -> List[str]:
     return re.findall(r"[a-z0-9']+", text.lower())
+
+
+_MEANINGLESS_WORDS = {
+    'a', 'an', 'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'is', 'it',
+    'i', 'we', 'you', 'my', 'our', 'this', 'that', 'with', 'from', 'by', 'please', 'po',
+    'sa', 'ang', 'mga', 'ug', 'og', 'kay', 'nga', 'diri', 'ako', 'kami', 'nako', 'mi',
+    'ko', 'ka', 'na', 'pa', 'yung', 'ng', 'dito', 'doon', 'ay', 'para', 'naman', 'si',
+}
+
+_KNOWN_LOCATIONS = (
+    'Antonio Luna', 'Bay-ang', 'Bayabas', 'Caasinan', 'Cabinet', 'Calamba', 'Calibunan',
+    'Comagascas', 'Concepcion', 'Del Pilar', 'Katugasan', 'Kauswagan', 'La Union', 'Mabini',
+    'Mahaba', 'Poblacion 1', 'Poblacion 2', 'Poblacion 3', 'Poblacion 4', 'Poblacion 5',
+    'Poblacion 6', 'Poblacion 7', 'Poblacion 8', 'Poblacion 9', 'Poblacion 10',
+    'Poblacion 11', 'Poblacion 12', 'Puting Bato', 'Sanghan', 'Soriano', 'Tolosa',
+    # Common place names supplied by the triage requirements.
+    'Carmen', 'Nazareth', 'Lapasan', 'Divisoria', 'Gaston Park',
+)
+
+
+def _prevalidation_reason(description: str) -> Optional[Tuple[str, bool]]:
+    """Return (message, is_spam) without invoking the ML model."""
+    text = (description or '').strip()
+    if not text:
+        return 'Describe the city issue before continuing.', False
+
+    tokens = _tokenize(text)
+    meaningful = [t for t in tokens if t.isalpha() and len(t) > 1 and t not in _MEANINGLESS_WORDS]
+    if len(meaningful) < 4:
+        return 'Please describe a real city service issue using at least four meaningful words.', False
+
+    if re.search(r'(.)\1{4,}', text.lower()):
+        return 'Repeated characters look like noise. Please describe the real issue in words.', True
+    if len(tokens) >= 4:
+        word, count = Counter(tokens).most_common(1)[0]
+        if count >= 3 and count / len(tokens) > 0.6:
+            return f'Repetitive text (“{word}”) is not a usable complaint. Please describe the real issue.', True
+
+    alpha_chars = sum(1 for ch in text if ch.isalpha())
+    if len(text) >= 8 and alpha_chars < len(text) * 0.3:
+        return 'This looks like symbols or gibberish. Please describe a real city issue.', True
+    return None
+
+
+def _location_found(description: str) -> bool:
+    text = description or ''
+    lower = text.lower()
+    if any(re.search(r'(?<!\w)' + re.escape(place.lower()) + r'(?!\w)', lower) for place in _KNOWN_LOCATIONS):
+        return True
+    # Accept named streets/landmarks in natural prose (for example, “near Rizal St”).
+    return bool(re.search(
+        r'\b(?:[A-Z][\w-]*\s+){0,3}(?:Street|St\.?|Road|Rd\.?|Avenue|Ave\.?|'
+        r'Bridge|Market|Park|Plaza|School|Hall)\b',
+        text,
+    ))
+
+
+def _rejected_result(
+    reason: str,
+    *,
+    category: Optional[str] = None,
+    flagged: bool = False,
+    words: Optional[List[str]] = None,
+    confidence: float = 0.0,
+    location_found: bool = False,
+) -> dict:
+    return {
+        'category': category or (PROHIBITED_CLASS if flagged else ''),
+        'category_id': None,
+        'detected_category_id': None,
+        'sentiment': 'neutral',
+        'priority': 'low',
+        'confidence': confidence,
+        'confidence_score': confidence,
+        'office_id': None,
+        'assigned_office': None,
+        'co_office_ids': [],
+        'all_office_ids': [],
+        'assigned_offices': [],
+        'office_names': [],
+        'office_probabilities': {},
+        'keywords': [],
+        'category_only': False,
+        'ml_probability': confidence,
+        'is_joke': flagged,
+        'joke_reason': reason if flagged else '',
+        'joke_words': words or [],
+        'flagged': flagged,
+        'flag_reason': reason if flagged else '',
+        'needs_review': False,
+        'status': 'REJECTED',
+        'triage_status': 'REJECTED',
+        'location_found': location_found,
+        'user_feedback_message': reason,
+    }
 
 
 class HybridComplaintClassifier:
@@ -460,7 +576,6 @@ class HybridComplaintClassifier:
         for cat_name, sents in MULTILINGUAL_SENTENCE_SEEDS.items():
             for s in sents:
                 corpus.append((s, cat_name))
-                corpus.append((s, cat_name))
 
         for cat_name, (_, _, kws) in NLP_CATEGORIES.items():
             for kw in kws:
@@ -478,15 +593,29 @@ class HybridComplaintClassifier:
                 try:
                     with open(csv_path, 'r', encoding='utf-8', errors='replace') as f:
                         reader = csv.DictReader(f)
+                        csv_examples: List[Tuple[str, str]] = []
                         for row in reader:
-                            ctype = (row.get('complaint_type') or '').strip()
                             desc = (row.get('descriptor') or '').strip()
                             loc = (row.get('location_type') or '').strip()
+                            ctype = (row.get('complaint_type') or '').strip()
                             cat_name = _CSV_TYPE_TO_CAT.get(ctype)
                             if cat_name:
-                                text = f'{ctype} {desc} {loc}'.strip()
+                                # Keep the target label out of the model input.
+                                # Including complaint_type here leaks the answer.
+                                text = f'{desc} {loc}'.strip()
                                 if text:
-                                    corpus.append((text, cat_name))
+                                    csv_examples.append((text, cat_name))
+                        labels_by_text: Dict[str, set] = {}
+                        for text, label in csv_examples:
+                            labels_by_text.setdefault(normalize_text(text), set()).add(label)
+                        conflicting_texts = {
+                            text for text, labels in labels_by_text.items() if len(labels) > 1
+                        }
+                        corpus.extend(
+                            (text, label)
+                            for text, label in csv_examples
+                            if normalize_text(text) not in conflicting_texts
+                        )
                     break
                 except Exception as e:
                     print(f'[ML] Warning reading training CSV {csv_path}: {e}')
@@ -498,6 +627,32 @@ class HybridComplaintClassifier:
 
         if len(alpha_tokens) < 2 and len(lower) < 10:
             return True, [lower], 'Too short to be a valid complaint.'
+
+        def has(pattern: str) -> bool:
+            return re.search(pattern, lower) is not None
+
+        # Context-aware checks for figurative or impossible requests. Emergency
+        # keywords by themselves are deliberately not enough to trigger these.
+        heart = has(r'(?<!\w)(?:kasingkasing|heart|puso)(?!\w)')
+        breakup = has(r'(?<!\w)(?:nagbuwag|buwag|uyab|break(?:ing)? up)(?!\w)')
+        tears = has(r'(?<!\w)(?:luha|tears)(?!\w)')
+        flood = has(r'(?<!\w)(?:baha|flood)(?!\w)')
+        if heart and breakup and has(r'(?<!\w)(?:nasunog|burning|burned)(?!\w)'):
+            return True, [], 'This describes figurative heartbreak, not a city service issue.'
+        if flood and tears:
+            return True, [], 'This describes tears as a flood, not actual flooding.'
+        if has(r'(?<!\w)(?:robbery|robbed|stole|stolen|steal)(?!\w)') and heart:
+            return True, [], 'This describes a stolen heart figuratively, not a reported theft.'
+        if has(r'(?<!\w)(?:lamok|mosquito(?:es)?)(?!\w)') and has(r'(?<!\w)(?:business permit|permit)(?!\w)'):
+            return True, [], 'A business permit cannot apply to mosquitoes; describe a real pest or sanitation issue.'
+        feelings = has(r'(?<!\w)(?:feelings|damdamin|puso)(?!\w)')
+        towing = has(r'(?<!\w)(?:tow|towing|ipa-tow)(?!\w)')
+        illegal_parking = has(r'(?<!\w)illegal parking(?!\w)')
+        if (towing and feelings) or (feelings and illegal_parking):
+            return True, [], 'This describes feelings as a vehicle, not an illegal parking report.'
+        if (has(r'(?<!\w)sun(?!\w)') and has(r'(?<!\w)brightness(?!\w)')
+                and has(r'(?<!\w)(?:turn down|lower|reduce)(?!\w)')):
+            return True, [], 'City offices cannot turn down the brightness of the sun.'
 
         # 1. Editable keyword rules from classifier_config.json (first check)
         captured: List[str] = []
@@ -531,16 +686,48 @@ class HybridComplaintClassifier:
 
         return False, [], ''
 
-    def classify(self, description: str, category_id: Optional[int] = None) -> dict:
+    def classify(self, description: str, category_id: Optional[int] = None,
+                 location_provided: bool = False) -> dict:
         raw_text = (description or '').strip()
+        prevalidation = _prevalidation_reason(raw_text)
+        if prevalidation:
+            reason, is_spam = prevalidation
+            return _rejected_result(
+                reason,
+                category=PROHIBITED_CLASS if is_spam else None,
+                flagged=is_spam,
+            )
+
         lower = raw_text.lower()
         tokens = _tokenize(raw_text)
         norm_text = normalize_text(raw_text)
+        # A selected barangay is valid structured location data even when its
+        # name is not repeated in the free-text description.
+        location_found = bool(location_provided) or _location_found(raw_text)
+        mosquito_issue = bool(re.search(
+            r'(?<!\w)(?:lamok|mosquito(?:es)?|dengue|paak|magpaak|napaakan|kagat)(?!\w)',
+            lower,
+        ))
+        drainage_issue = bool(re.search(
+            r'(?<!\w)(?:kanal|drainage|drain|barado|baradong|clogged)(?!\w)', lower,
+        ))
+        active_flood = bool(re.search(
+            r'(?<!\w)(?:baha|bumaha|binaha|nagbaha|flood|flooding|flash flood|'
+            r'overflowing|water rising|evacuation|rescue|landslide)(?!\w)', lower,
+        ))
 
-        # Step 1: First-check keyword/spam rules from classifier_config.json
+        # Reject explicit spam and contextual jokes before invoking the model.
         rule_flagged, rule_words, rule_reason = self._check_prohibited_rules(raw_text, tokens)
+        if rule_flagged:
+            return _rejected_result(
+                rule_reason,
+                category=PROHIBITED_CLASS,
+                flagged=True,
+                words=rule_words,
+                location_found=location_found,
+            )
 
-        # Step 2: ML predictions from pre-loaded joblib artifact
+        # Model inference starts only after the pre-validation and spam gates.
         cat_probs: Dict[str, float] = {}
         office_probs: Dict[int, float] = {}
 
@@ -560,15 +747,22 @@ class HybridComplaintClassifier:
         best_cat = max(cat_probs, key=lambda c: cat_probs[c])
         ml_top_prob = float(cat_probs.get(best_cat, 0.0))
 
-        # Step 3: Prohibited / Invalid handling (keyword rule OR high-confidence ML prohibited class)
-        ml_prohibited = (best_cat == PROHIBITED_CLASS and ml_top_prob >= 0.78)
-        flagged = bool(rule_flagged or ml_prohibited)
-        if rule_flagged:
-            flag_reason = rule_reason
-        elif ml_prohibited:
-            flag_reason = f'Flagged by ML classifier as "{PROHIBITED_CLASS}" (confidence {ml_top_prob:.2f}).'
-        else:
-            flag_reason = ''
+        has_civic_keyword = any(
+            pat.search(lower)
+            for patterns in self._cat_patterns.values()
+            for _, pat, _ in patterns
+        )
+        if best_cat in PROHIBITED_CLASS_NAMES and not has_civic_keyword:
+            return _rejected_result(
+                'This appears to be spam, a prank, or a non-civic request. Please describe a real city issue.',
+                category=PROHIBITED_CLASS,
+                flagged=True,
+                confidence=round(max(0.0, min(1.0, ml_top_prob)), 2),
+                location_found=location_found,
+            )
+
+        flagged = False
+        flag_reason = ''
 
         # Pick best valid civic category: keyword match first if ML was uncertain/prohibited
         kw_counts = {
@@ -579,14 +773,21 @@ class HybridComplaintClassifier:
         best_kw_hits = kw_counts.get(best_kw_cat, 0)
 
         civic_probs = {k: v for k, v in cat_probs.items() if k in NLP_CATEGORIES}
-        if best_cat == PROHIBITED_CLASS or ml_top_prob < 0.35:
+        if best_cat in PROHIBITED_CLASS_NAMES or ml_top_prob < 0.35:
             best_civic_cat = best_kw_cat if best_kw_hits > 0 else 'Other Concerns'
         else:
             best_civic_cat = max(civic_probs, key=lambda c: civic_probs[c]) if civic_probs else 'Other Concerns'
+        # Prioritize the described health issue over a contextual mention such
+        # as "business permit". Auto-detected categories are not user overrides.
+        if category_id is None and mosquito_issue:
+            best_civic_cat = 'Health Concerns'
         detected_cat_id, default_office_id, _ = NLP_CATEGORIES[best_civic_cat]
 
         final_cat_id = category_id if (category_id and category_id in _CAT_ID_TO_NAME) else detected_cat_id
         final_cat_name = _CAT_ID_TO_NAME.get(final_cat_id, best_civic_cat)
+        routine_drainage = final_cat_name == 'Drainage & Flooding' and drainage_issue and not active_flood
+        if routine_drainage:
+            default_office_id = 1
 
         # Keyword highlights from matched category patterns
         matched_keywords: List[str] = []
@@ -597,7 +798,6 @@ class HybridComplaintClassifier:
         # Step 4: Multi-label office routing using classifier_config.json thresholds
         ml_thresh = float(self.config.get('multi_label_threshold', 0.4))
         min_top_score = float(self.config.get('min_top_office_score', 0.25))
-        low_conf_thresh = float(self.config.get('low_confidence_threshold', 0.35))
 
         assigned_offices: List[int] = []
         needs_review = False
@@ -607,7 +807,7 @@ class HybridComplaintClassifier:
             assigned_offices = []
             primary_office_id = None
             co_office_ids: List[int] = []
-        elif (best_cat == PROHIBITED_CLASS or ml_top_prob < 0.35) and best_kw_hits > 0:
+        elif (best_cat in PROHIBITED_CLASS_NAMES or ml_top_prob < 0.35) and best_kw_hits > 0:
             # When ML fell back to keyword category, route to that category's default office
             assigned_offices = [default_office_id]
             primary_office_id = default_office_id
@@ -617,14 +817,9 @@ class HybridComplaintClassifier:
             assigned_offices = [oid for oid, p in sorted_offices if p >= ml_thresh]
             if not assigned_offices:
                 top_oid, top_p = sorted_offices[0] if sorted_offices else (default_office_id, 0.0)
-                if top_p >= min_top_score:
-                    assigned_offices = [top_oid]
-                else:
-                    needs_review = True
-                    assigned_offices = []
-
-            if ml_top_prob < low_conf_thresh:
-                needs_review = True
+                # Keep valid complaints moving even when the model is unsure.
+                # The predicted category's office is the deterministic fallback.
+                assigned_offices = [top_oid if top_p >= min_top_score else default_office_id]
 
             # Respect explicit user category override if provided
             if category_id and category_id in _CAT_ID_TO_NAME:
@@ -632,6 +827,25 @@ class HybridComplaintClassifier:
                 if override_oid not in assigned_offices and not needs_review:
                     assigned_offices.insert(0, override_oid)
 
+
+        if not flagged:
+            # For a clear mosquito/bite report, the health office owns the
+            # primary issue. A permit keyword by itself must not reroute it to
+            # the Mayor's Office.
+            if final_cat_id == 5 and mosquito_issue:
+                assigned_offices = [2, *(oid for oid in assigned_offices if oid not in (2, 7))]
+            if routine_drainage:
+                assigned_offices = [1, *(oid for oid in assigned_offices if oid not in (1, 5))]
+
+            # Add co-offices only when their own concrete issue cues are present.
+            # E.g. a pothole endangering motorcycles goes to Engineering and
+            # Public Safety; rain alone does not trigger Disaster Management.
+            for oid, cues in _JOINT_OFFICE_CUES.items():
+                if oid not in assigned_offices and any(
+                    re.search(r'(?<!\w)' + re.escape(cue) + r'(?!\w)', lower)
+                    for cue in cues
+                ):
+                    assigned_offices.append(oid)
             primary_office_id = assigned_offices[0] if assigned_offices else default_office_id
             co_office_ids = [oid for oid in assigned_offices[1:]]
 
@@ -655,7 +869,7 @@ class HybridComplaintClassifier:
             priority = 'high'
         elif priority_score >= 3:
             priority = 'medium'
-        elif len(tokens) >= 6 and best_civic_cat != 'Other Concerns' and not flagged and matched_keywords:
+        elif len(tokens) >= 6 and final_cat_name != 'Other Concerns' and not flagged and matched_keywords:
             priority = 'medium'
 
         if flagged:
@@ -686,17 +900,60 @@ class HybridComplaintClassifier:
         else:
             sentiment = 'neutral'
 
-        confidence = round(max(0.10, min(0.99, ml_top_prob)), 2)
+        # A concrete civic keyword is evidence the report is about a real issue,
+        # even when the calibrated model is uncertain about its exact class.
+        # Keep it eligible for manual review rather than rejecting an emergency
+        # solely because the model probability fell just below the spam cutoff.
+        confidence_evidence = max(ml_top_prob, 0.50 if best_kw_hits > 0 else 0.0)
+        confidence = round(max(0.10, min(0.99, confidence_evidence)), 2)
         category_only = len(raw_text) < 10 and category_id is not None
+
+        reject_threshold = float(self.config.get('low_confidence_threshold', 0.45))
+        auto_route_threshold = float(self.config.get('auto_route_confidence_threshold', 0.75))
+        if confidence < reject_threshold:
+            message = 'We could not confidently identify a valid city issue. Add specific details'
+            if not location_found:
+                message += ' and include your barangay, street, or a recognizable landmark'
+            message += ' before submitting again.'
+            return _rejected_result(
+                message,
+                category=final_cat_name,
+                confidence=confidence,
+                location_found=location_found,
+            )
+
+        triage_status = 'ROUTED'
+        if confidence < auto_route_threshold:
+            triage_status = 'NEEDS_REVIEW'
+            user_feedback_message = (
+                'Add more detail about what happened and the action needed. An administrator will review this before office routing.'
+            )
+        elif not location_found:
+            triage_status = 'NEEDS_REVIEW'
+            user_feedback_message = (
+                'Add a recognizable barangay, street, or landmark to the description. An administrator will review it before office routing.'
+            )
+        else:
+            user_feedback_message = 'Your complaint is ready to be routed to the responsible office.'
+
+        needs_review = triage_status == 'NEEDS_REVIEW'
+        if needs_review:
+            # Do not expose a speculative office as an assignment.
+            assigned_offices = []
+            co_office_ids = []
+            office_names = []
+            primary_office_id = None
 
         return {
             'category': PROHIBITED_CLASS if flagged else final_cat_name,
-            'category_id': final_cat_id,
+            'category_id': None if flagged else final_cat_id,
             'detected_category_id': detected_cat_id,
             'sentiment': sentiment,
             'priority': priority,
             'confidence': confidence,
-            'office_id': primary_office_id if primary_office_id is not None else 7,
+            'confidence_score': confidence,
+            'office_id': primary_office_id if triage_status == 'ROUTED' else None,
+            'assigned_office': office_names[0] if office_names and triage_status == 'ROUTED' else None,
             'co_office_ids': co_office_ids,
             'all_office_ids': assigned_offices,
             'assigned_offices': assigned_offices,
@@ -711,6 +968,10 @@ class HybridComplaintClassifier:
             'flagged': flagged,
             'flag_reason': flag_reason,
             'needs_review': needs_review,
+            'status': triage_status,
+            'triage_status': triage_status,
+            'location_found': location_found,
+            'user_feedback_message': user_feedback_message,
         }
 
 

@@ -1,22 +1,17 @@
 {
   "multi_label_threshold": 0.4,
   "min_top_office_score": 0.25,
-  "low_confidence_threshold": 0.35,
+  "low_confidence_threshold": 0.45,
+  "auto_route_confidence_threshold": 0.5,
   "max_features": 60000,
-  "prohibited_class_name": "Prohibited / Invalid",
+  "prohibited_class_name": "Invalid_or_Spam",
   "prohibited_keywords": [
-    "haha", "hahaha", "lol", "lmao", "rofl", "just kidding", "jk", "joke only",
+    "just kidding", "jk", "joke only",
     "this is a test", "testing only", "just testing", "test only", "sample only",
     "asdf", "qwerty", "lorem ipsum", "prank", "troll", "fake complaint", "fake news",
     "free money", "click here", "you won", "skibidi", "deez nuts",
-    "fuck", "fuck you", "shit", "bitch", "asshole",
     "joke lang", "biro lang", "charot", "charot lang", "chos", "eme lang",
-    "walang kwenta", "trip lang", "wala lang", "test lang", "testing lang",
-    "bobo", "tanga", "gago", "ulol", "putang ina", "tangina", "tarantado", "punyeta",
-    "joke ra", "biro ra", "way pulos", "way kwenta", "test ra", "testing ra",
-    "buang", "bugo", "yawa", "atay", "giatay", "amaw",
-    "change picture", "chnage picture", "chnage ang picture", "mag upload",
-    "ayaw mag upload", "dili ma change", "dili ma chnage", "dili lagi ma chnage",
-    "hindi ma upload"
+    "trip lang", "wala lang", "test lang", "testing lang",
+    "joke ra", "biro ra", "way pulos", "way kwenta", "test ra", "testing ra"
   ]
 }

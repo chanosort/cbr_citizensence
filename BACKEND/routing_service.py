@@ -180,6 +180,7 @@ def record_office_response(
 
     resolved_count = sum(1 for r in office_rows if r.status in ('resolved', 'closed'))
     reviewed_count = sum(1 for r in office_rows if r.status in ('reviewed', 'resolved', 'closed'))
+    active_count = sum(1 for r in office_rows if r.status in ('in_progress', 'reviewed', 'resolved', 'closed'))
     total_offices = len(office_rows)
     all_resolved = total_offices > 0 and resolved_count == total_offices
     all_reviewed = total_offices > 0 and reviewed_count == total_offices
@@ -192,7 +193,7 @@ def record_office_response(
         elif new_office_status == 'reviewed' and all_reviewed:
             complaint.status = 'reviewed'
             complaint.status_id = 2
-        elif total_offices == 1 and new_office_status == 'in_progress':
+        elif active_count > 0 and complaint.status != 'closed':
             complaint.status = 'in_progress'
             complaint.status_id = 2
 

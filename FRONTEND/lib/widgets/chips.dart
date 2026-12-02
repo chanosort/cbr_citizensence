@@ -111,10 +111,17 @@ class PriorityMeter extends StatelessWidget {
 }
 
 class StatusChip extends StatelessWidget {
-  const StatusChip(this.status, {super.key});
+  const StatusChip(this.status, {super.key, this.staffView = false});
   final ComplaintStatus status;
+  final bool staffView;
 
-  String get _tooltip => switch (status) {
+  String get _tooltip => staffView && status == ComplaintStatus.reviewed
+      ? 'The office has recorded an update for this complaint.'
+      : staffView && status == ComplaintStatus.flagged
+          ? 'This complaint is temporarily on hold.'
+          : staffView && status == ComplaintStatus.needsReview
+              ? 'This complaint is waiting for routing.'
+              : switch (status) {
         ComplaintStatus.submitted => 'Submitted: Your complaint has been filed and is awaiting office receipt.',
         ComplaintStatus.received => 'Received: The assigned city office has received your complaint.',
         ComplaintStatus.reviewed => 'Reviewed: Staff has reviewed the details of your complaint.',
@@ -124,6 +131,15 @@ class StatusChip extends StatelessWidget {
         ComplaintStatus.flagged => 'Flagged: Marked by the system or staff for further verification.',
         ComplaintStatus.needsReview => 'Needs Review: Pending manual review by city administrators.',
       };
+
+  String get _label => staffView
+      ? switch (status) {
+          ComplaintStatus.reviewed => 'Office updated',
+          ComplaintStatus.flagged => 'On hold',
+          ComplaintStatus.needsReview => 'Pending routing',
+          _ => status.label,
+        }
+      : status.label;
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +178,7 @@ class StatusChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: c, width: 1.2),
         ),
-        child: Text(status.label,
+        child: Text(_label,
             style: TextStyle(
                 color: filled ? Colors.white : c,
                 fontWeight: FontWeight.w700,

@@ -39,8 +39,10 @@ from ml_classifier import (
 
 # Multi-topic / cross-office training examples for OneVsRestClassifier multi-label routing
 MULTI_OFFICE_SEEDS: List[Tuple[str, str, List[int]]] = [
-    ('Barado ang kanal mao nga nibaha ug wala gihakot ang basura sa dalan', 'Drainage & Flooding', [5, 3]),
-    ('Clogged drainage with uncollected garbage pile causing flooding and foul odor', 'Drainage & Flooding', [5, 3]),
+    ('Barado ang kanal ug dili moagos ang tubig sa Kauswagan', 'Drainage & Flooding', [1]),
+    ('Clogged drainage needs routine clearing in the barangay', 'Drainage & Flooding', [1]),
+    ('Aktwal nga baha misulod sa mga balay ug nagkinahanglan og rescue', 'Drainage & Flooding', [5]),
+    ('Flash flood water is rising in homes and residents need evacuation', 'Drainage & Flooding', [5]),
     ('Fallen electric pole blocking the road and causing traffic congestion', 'Streetlights & Electricity', [1, 6]),
     ('Natumba ang poste sa kuryente ug nagbabag sa dalan delikado sa trapiko', 'Streetlights & Electricity', [1, 6]),
     ('Stagnant flooded canal with many mosquitoes and dengue cases in barangay', 'Drainage & Flooding', [5, 2]),
@@ -105,6 +107,15 @@ def prepare_training_data(
                 labels.append(label)
                 office_lists.append(oids)
 
+    # Duplicate source records and repeated keyword examples should not give
+    # identical text extra weight. Merge office labels for duplicate examples.
+    unique_examples: Dict[Tuple[str, str], set[int]] = {}
+    for text, label, oids in zip(texts, labels, office_lists):
+        unique_examples.setdefault((text, label), set()).update(oids)
+    texts = [text for text, _ in unique_examples]
+    labels = [label for _, label in unique_examples]
+    office_lists = [sorted(oids) for oids in unique_examples.values()]
+
     counts = Counter(labels)
     print('\n=== Per-Category Training Counts (Before Filtering/Merging) ===')
     for cat, cnt in sorted(counts.items(), key=lambda kv: -kv[1]):
@@ -140,7 +151,8 @@ def train_and_save(
     # Tune C with stratified cross-validation using macro F1
     best_c = 1.0
     best_macro_f1 = -1.0
-    skf = StratifiedKFold(n_splits=max(2, min(5, min_class_cnt)), shuffle=True, random_state=42)
+    # Keep model selection and probability calibration on the same fold count.
+    skf = StratifiedKFold(n_splits=cv_folds, shuffle=True, random_state=42)
     for c_val in [0.25, 0.5, 1.0, 2.0]:
         svc = LinearSVC(C=c_val, class_weight='balanced', random_state=42)
         scores = cross_val_score(svc, X, labels, cv=skf, scoring='f1_macro')
@@ -149,7 +161,7 @@ def train_and_save(
             best_macro_f1 = mean_f1
             best_c = c_val
 
-    print(f'\n[TRAIN] Tuned LinearSVC C={best_c} (CV macro F1={best_macro_f1:.4f}, cv={cv_folds})')
+    print(f'\n[TRAIN] Tuned LinearSVC C={best_c} (CV macro F1={best_macro_f1:.4f}, folds={cv_folds})')
 
     base_svc = LinearSVC(C=best_c, class_weight='balanced', random_state=42)
     category_model = CalibratedClassifierCV(base_svc, cv=cv_folds)
@@ -174,6 +186,7 @@ def train_and_save(
             'model_name': f'LinearSVC(C={best_c}, balanced)+CalibratedCV+OneVsRest',
             'best_c': best_c,
             'cv_macro_f1': round(best_macro_f1, 4),
+            'cv_folds': cv_folds,
             'trained_docs': len(texts),
             'category_counts': final_counts,
         },

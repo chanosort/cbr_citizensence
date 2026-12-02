@@ -27,7 +27,9 @@ class ClassificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = result;
     Widget content;
-    if (!hasCategory) {
+    if (r?.isJoke == true) {
+      content = _JokeWarning(reason: r!.jokeReason, words: r.jokeWords);
+    } else if (!hasCategory) {
       content = const _Idle();
     } else if (error != null && r == null) {
       content = const _Notice(
@@ -36,8 +38,6 @@ class ClassificationCard extends StatelessWidget {
       );
     } else if (r == null) {
       content = const _Analyzing();
-    } else if (r.isJoke) {
-      content = _JokeWarning(reason: r.jokeReason, words: r.jokeWords);
     } else {
       content = _Result(r: r, loading: loading);
     }
@@ -261,9 +261,11 @@ class _JokeWarning extends StatelessWidget {
         ]),
         const SizedBox(height: 10),
         Text(
-          words.isNotEmpty
-              ? 'The word/phrase ${words.map((w) => '"$w"').join(', ')} you typed belongs to the Joke / Spam category. Please provide a real description of your concern.'
-              : 'This does not appear to be a legitimate complaint. Please provide a real description of your concern.',
+          reason.isNotEmpty
+              ? '$reason Please provide a real city service concern.'
+              : words.isNotEmpty
+                  ? 'The word/phrase ${words.map((w) => '"$w"').join(', ')} you typed belongs to the Joke / Spam category. Please provide a real description of your concern.'
+                  : 'This does not appear to be a legitimate complaint. Please provide a real description of your concern.',
           style: TextStyle(color: bodyCol, fontSize: 13, height: 1.45),
         ),
         if (words.isNotEmpty) ...[

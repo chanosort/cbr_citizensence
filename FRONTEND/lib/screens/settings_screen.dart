@@ -1151,6 +1151,7 @@ class _ChangeEmailDialogState extends State<_ChangeEmailDialog> {
   final _passCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _codeCtrl = TextEditingController();
+  bool _showPassword = false;
   bool _codeSent = false;
   bool _busy = false;
   String? _error;
@@ -1261,9 +1262,16 @@ class _ChangeEmailDialogState extends State<_ChangeEmailDialog> {
               if (_ok != null) ...[MessageBanner(message: _ok!, good: true), const SizedBox(height: 10)],
               TextField(
                 controller: _passCtrl,
-                obscureText: true,
+                obscureText: !_showPassword,
                 enabled: !_codeSent,
-                decoration: const InputDecoration(labelText: 'Current password'),
+                decoration: InputDecoration(
+                  labelText: 'Current password',
+                  suffixIcon: IconButton(
+                    tooltip: _showPassword ? 'Hide password' : 'Show password',
+                    onPressed: _codeSent ? null : () => setState(() => _showPassword = !_showPassword),
+                    icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
               TextField(

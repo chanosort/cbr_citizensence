@@ -1,83 +1,48 @@
-=== Cabadbaran CitizenSense Classifier Evaluation ===
-Research basis: Madyatmadja et al. (2023) & Karsana et al. (2023)
-Total examples: 2668 | Classes: 11
+=== Cabadbaran CitizenSense Leakage-Aware Evaluation ===
+Input: descriptor + location_type; complaint_type used as label only.
+CSV source rows: 2030 | unique normalized source descriptions: 197
+Ambiguous description groups excluded: 1
+Usable unique source descriptions: 196
+Train examples (source train + training-only augmentation): 774
+Held-out distinct source descriptions: 40
+Test support: {'Drainage & Flooding': 1, 'Garbage & Sanitation': 6, 'Health Concerns': 4, 'Noise & Public Nuisance': 4, 'Other Concerns': 1, 'Peace, Order & Public Safety': 3, 'Road & Infrastructure': 10, 'Social Welfare & Assistance': 2, 'Streetlights & Electricity': 2, 'Traffic & Transport': 7}
 
-Per-category counts:
-  Road & Infrastructure           : 888
-  Traffic & Transport             : 473
-  Noise & Public Nuisance         : 348
-  Garbage & Sanitation            : 256
-  Drainage & Flooding             : 177
-  Health Concerns                 : 151
-  Streetlights & Electricity      : 121
-  Peace, Order & Public Safety    : 93
-  Social Welfare & Assistance     : 90
-  Other Concerns                  : 51
-  Prohibited / Invalid            : 20
+LinearSVC C selection: 3-fold CV, training partition only
+  C=0.25: macro F1=0.8012
+  C=0.5: macro F1=0.7905
+  C=1.0: macro F1=0.7696
+  C=2.0: macro F1=0.7652
+Selected C: 0.25
 
-=== Tuning LinearSVC C via 3-Fold Stratified CV (Macro F1) ===
-  C=0.25 -> CV Macro F1 = 0.9066
-  C=0.5  -> CV Macro F1 = 0.9208
-  C=1.0  -> CV Macro F1 = 0.9211
-  C=2.0  -> CV Macro F1 = 0.9214
-Selected C = 2.0
+Held-out candidate comparison:
+  LinearSVC + calibration: accuracy=0.8500, macro F1=0.8551
+  Multinomial Naive Bayes: accuracy=0.7250, macro F1=0.6559
+  Logistic Regression: accuracy=0.8000, macro F1=0.6956
+  MLPClassifier (64 units): accuracy=0.8750, macro F1=0.8635
 
-=== Held-Out Test Set Model Comparison (80/20 Stratified Split) ===
-  LinearSVC (balanced) + CalibratedCV [Primary]    | Accuracy:  95.88% | Macro F1: 0.9417
-  MultinomialNB [Baseline]                         | Accuracy:  93.63% | Macro F1: 0.8543
-  LogisticRegression (balanced)                    | Accuracy:  95.32% | Macro F1: 0.9321
-  Small MLPClassifier (64,)                        | Accuracy:  96.63% | Macro F1: 0.9464
-
-=== Primary Model Per-Class Precision / Recall / F1 ===
+Selected LinearSVC per-class metrics:
                               precision    recall  f1-score   support
 
-         Drainage & Flooding     0.9688    0.8857    0.9254        35
-        Garbage & Sanitation     0.9623    1.0000    0.9808        51
-             Health Concerns     0.8108    1.0000    0.8955        30
-     Noise & Public Nuisance     0.9855    0.9714    0.9784        70
-              Other Concerns     0.9091    1.0000    0.9524        10
-Peace, Order & Public Safety     0.7083    0.8947    0.7907        19
-        Prohibited / Invalid     1.0000    1.0000    1.0000         4
-       Road & Infrastructure     0.9884    0.9551    0.9714       178
- Social Welfare & Assistance     1.0000    0.8889    0.9412        18
-  Streetlights & Electricity     1.0000    0.8750    0.9333        24
-         Traffic & Transport     0.9895    0.9895    0.9895        95
+         Drainage & Flooding     1.0000    1.0000    1.0000         1
+        Garbage & Sanitation     0.8000    0.6667    0.7273         6
+             Health Concerns     0.6000    0.7500    0.6667         4
+     Noise & Public Nuisance     1.0000    0.7500    0.8571         4
+              Other Concerns     0.5000    1.0000    0.6667         1
+Peace, Order & Public Safety     1.0000    0.6667    0.8000         3
+       Road & Infrastructure     0.9000    0.9000    0.9000        10
+ Social Welfare & Assistance     1.0000    1.0000    1.0000         2
+  Streetlights & Electricity     1.0000    1.0000    1.0000         2
+         Traffic & Transport     0.8750    1.0000    0.9333         7
 
-                    accuracy                         0.9588       534
-                   macro avg     0.9384    0.9509    0.9417       534
-                weighted avg     0.9640    0.9588    0.9599       534
+                    accuracy                         0.8500        40
+                   macro avg     0.8675    0.8733    0.8551        40
+                weighted avg     0.8706    0.8500    0.8515        40
 
-=== Confusion Matrix (rows=true, cols=pred) ===
-              Drainage & F Garbage & Sa Health Conce Noise & Publ Other Concer Peace, Order Prohibited / Road & Infra Social Welfa Streetlights Traffic & Tr
-Drainage & F            31            0            1            0            1            1            0            1            0            0            0
-Garbage & Sa             0           51            0            0            0            0            0            0            0            0            0
-Health Conce             0            0           30            0            0            0            0            0            0            0            0
-Noise & Publ             0            0            1           68            0            1            0            0            0            0            0
-Other Concer             0            0            0            0           10            0            0            0            0            0            0
-Peace, Order             0            0            2            0            0           17            0            0            0            0            0
-Prohibited /             0            0            0            0            0            0            4            0            0            0            0
-Road & Infra             1            0            2            1            0            3            0          170            0            0            1
-Social Welfa             0            1            0            0            0            1            0            0           16            0            0
-Streetlights             0            1            1            0            0            1            0            0            0           21            0
-Traffic & Tr             0            0            0            0            0            0            0            1            0            0           94
-
-=== Multi-Label Office Routing (OneVsRestClassifier, threshold=0.4) ===
-  Office Macro F1: 0.9493
-
-=== Manual Multilingual & Multi-Topic Sample Tests ===
-  [Cebuano] "Walay tubig diri sa among barangay sukad pa gahapon kay buslot ang tubo."
-    -> category=Road & Infrastructure | conf=0.72 | offices=[1] | flagged=False | needs_review=False | priority=high | sentiment=negative
-  [Tagalog] "Sira ang streetlight sa kanto at sobrang dilim ng kalsada sa gabi."
-    -> category=Streetlights & Electricity | conf=0.85 | offices=[1] | flagged=False | needs_review=False | priority=medium | sentiment=negative
-  [English] "Garbage has not been collected for four days and the pile smells terrible."
-    -> category=Garbage & Sanitation | conf=0.89 | offices=[3] | flagged=False | needs_review=False | priority=medium | sentiment=negative
-  [Taglish] "Barado yung drainage canal kaya nag-flood agad sa street namin."
-    -> category=Drainage & Flooding | conf=0.94 | offices=[5] | flagged=False | needs_review=False | priority=high | sentiment=negative
-  [Multi-topic] "Barado ang kanal mao nga nibaha ug wala gihakot ang basura sa dalan."
-    -> category=Drainage & Flooding | conf=0.88 | offices=[5, 3] | flagged=False | needs_review=False | priority=medium | sentiment=negative
-  [Prohibited/Invalid] "dili lagi ma chnage ang picture, nag try ko mag upload pero ayaw nya"
-    -> category=Prohibited / Invalid | conf=0.91 | offices=[] | flagged=True | needs_review=False | priority=low | sentiment=negative
-    -> flag_reason=Flagged by prohibited keyword rule ("chnage ang picture", "mag upload", "dili lagi ma chnage").
-  [Prohibited/Joke] "haha just testing this app charot lang"
-    -> category=Prohibited / Invalid | conf=0.89 | offices=[] | flagged=True | needs_review=False | priority=low | sentiment=neutral
-    -> flag_reason=Flagged by prohibited keyword rule ("haha", "just testing", "charot", "charot lang").
+Multi-office routing: not scored; the source holdout has no independent multi-office labels.
+The six adversarial joke examples are checked separately against the deployed rule gate:
+  REJECTED: Tabang! Nasunog akong kasingkasing sa kasakit kay nagbuwag mi sa akong uyab diri sa Divisoria.
+  REJECTED: Baha na po ng luha dito sa kwarto ko kasi hindi pa rin ako pinapansin ng crush ko.
+  REJECTED: I would like to report a robbery at Gaston Park someone stole my heart and has not returned it.
+  REJECTED: Ireklamo nako ang mga lamok diri sa among barangay kay sige rag paak bisan walay business permit.
+  REJECTED: Paki-tow naman po yung feelings ko sa kanya, illegal parking na kasi masyado.
+  REJECTED: The sun is way too hot today, can the City Engineering Office please turn down the brightness.

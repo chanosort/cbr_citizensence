@@ -134,7 +134,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
               onDone: () => _load(quiet: true),
             ),
             const SizedBox(height: 18),
-            _UpdateCard(d: d, onDone: () => _load(quiet: true)),
+            _UpdateCard(d: d, role: role, onDone: () => _load(quiet: true)),
           ],
           if (role == UserRole.citizen || d.complaint.rating != null) ...[
             const SizedBox(height: 18),
@@ -209,8 +209,11 @@ class _Main extends StatelessWidget {
   List<AssignedOffice> _effectiveOffices() {
     if (d.assignedOffices.isNotEmpty) return d.assignedOffices;
     final c = d.complaint;
-    if (c.flagged) return const [];
-    final ids = <int>[c.officeId, ...c.coOfficeIds.where((id) => id != c.officeId)];
+    if (c.flagged || c.needsReview) return const [];
+    final ids = <int>[
+      c.officeId,
+      ...c.coOfficeIds.where((id) => id != c.officeId)
+    ];
     return ids
         .map((id) => AssignedOffice(officeId: id, status: c.status.apiName))
         .toList();
@@ -230,8 +233,14 @@ class _Main extends StatelessWidget {
     Widget kv(String k, String v) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 110, child: Text(k, style: TextStyle(color: context.mutedCol, fontSize: 13))),
-            Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5))),
+            SizedBox(
+                width: 110,
+                child: Text(k,
+                    style: TextStyle(color: context.mutedCol, fontSize: 13))),
+            Expanded(
+                child: Text(v,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 13.5))),
           ]),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -247,14 +256,17 @@ class _Main extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               PriorityChip(c.priority),
-              StatusChip(c.status),
+              StatusChip(c.status, staffView: role == UserRole.staff),
               const HelpTip(
-                message: 'Priority shows urgency; Status shows where your complaint is from Submitted to Resolved.',
+                message:
+                    'Priority shows urgency; Status shows where your complaint is from Submitted to Resolved.',
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Text(c.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
+          Text(c.title,
+              style: const TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
           const SizedBox(height: 16),
           kv('Category', categoryById(c.categoryId).name),
           kv(
@@ -265,11 +277,16 @@ class _Main extends StatelessWidget {
           ),
           kv('Location', d.locationName.isEmpty ? '—' : d.locationName),
           kv('Submitted', fmtDate(c.createdAt)),
-          if (showCitizen && c.citizenName.isNotEmpty) kv('Filed by', c.citizenName),
+          if (showCitizen && c.citizenName.isNotEmpty)
+            kv('Filed by', c.citizenName),
           Divider(color: context.borderCol, height: 28),
-          const Text('Description', style: TextStyle(fontWeight: FontWeight.w800)),
+          const Text('Description',
+              style: TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          Text(c.description.isEmpty ? 'No description provided.' : c.description,
+          Text(
+              c.description.isEmpty
+                  ? 'No description provided.'
+                  : c.description,
               style: const TextStyle(height: 1.5)),
           if (c.hasAttachment) ...[
             Divider(color: context.borderCol, height: 28),
@@ -280,19 +297,26 @@ class _Main extends StatelessWidget {
       if (!c.flagged && offices.isNotEmpty) ...[
         const SizedBox(height: 18),
         _Box(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    role == UserRole.staff ? 'Your office assignment & responses' : 'Assigned offices & responses',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    role == UserRole.staff
+                        ? 'Your office assignment & responses'
+                        : 'Assigned offices & responses',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                 ),
                 if (offices.length > 1)
                   Text(
                     '${offices.where((o) => o.status == 'resolved').length}/${offices.length} resolved',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.mutedCol),
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: context.mutedCol),
                   ),
               ],
             ),
@@ -301,7 +325,9 @@ class _Main extends StatelessWidget {
               _OfficeResponseBlock(
                 office: ao,
                 responses: d.responses
-                    .where((r) => r.officeId == ao.officeId || (r.officeId == null && ao.officeId == c.officeId))
+                    .where((r) =>
+                        r.officeId == ao.officeId ||
+                        (r.officeId == null && ao.officeId == c.officeId))
                     .toList(),
               ),
               const SizedBox(height: 10),
@@ -309,14 +335,18 @@ class _Main extends StatelessWidget {
             if (otherOffices.isNotEmpty) ...[
               Divider(color: context.borderCol, height: 20),
               Text('Other assigned offices',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.mutedCol)),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: context.mutedCol)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (final other in otherOffices)
-                    _OfficeStatusPill(officeId: other.officeId, status: other.status),
+                    _OfficeStatusPill(
+                        officeId: other.officeId, status: other.status),
                 ],
               ),
             ],
@@ -325,11 +355,14 @@ class _Main extends StatelessWidget {
       ] else if (!c.flagged) ...[
         const SizedBox(height: 18),
         _Box(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Responses from the office', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Responses from the office',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
             if (d.responses.isEmpty)
-              Text('No response yet. You will be notified when the office replies.',
+              Text(
+                  'No response yet. You will be notified when the office replies.',
                   style: TextStyle(color: context.mutedCol))
             else
               for (final r in d.responses.reversed)
@@ -337,13 +370,18 @@ class _Main extends StatelessWidget {
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(14)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(r.message, style: const TextStyle(height: 1.45)),
-                    const SizedBox(height: 6),
-                    Text('${r.staffName} · ${fmtDate(r.createdAt)}',
-                        style: TextStyle(color: context.mutedCol, fontSize: 12)),
-                  ]),
+                  decoration: BoxDecoration(
+                      color: context.panelBg,
+                      borderRadius: BorderRadius.circular(14)),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(r.message, style: const TextStyle(height: 1.45)),
+                        const SizedBox(height: 6),
+                        Text('${r.staffName} · ${fmtDate(r.createdAt)}',
+                            style: TextStyle(
+                                color: context.mutedCol, fontSize: 12)),
+                      ]),
                 ),
           ]),
         ),
@@ -352,10 +390,12 @@ class _Main extends StatelessWidget {
       _Box(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Row(children: [
-            Text('Status history', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('Status history',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             SizedBox(width: 6),
             HelpTip(
-              message: 'Shows every step your complaint has gone through, from filing to resolution.',
+              message:
+                  'Shows every step your complaint has gone through, from filing to resolution.',
             ),
           ]),
           const SizedBox(height: 14),
@@ -374,15 +414,18 @@ class _ReviewNoticeBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAdmin = role == UserRole.admin;
-    final Color accent = c.flagged ? const Color(0xFFD32F2F) : const Color(0xFFEF6C00);
-    final IconData icon = c.flagged ? Icons.flag_outlined : Icons.hourglass_top_rounded;
+    final Color accent =
+        c.flagged ? const Color(0xFFD32F2F) : const Color(0xFFEF6C00);
+    final IconData icon =
+        c.flagged ? Icons.flag_outlined : Icons.hourglass_top_rounded;
 
     final String title;
     final String body;
     if (role == UserRole.citizen) {
       // Citizens must NEVER see flag_reason or internal classifier details.
       title = c.flagged ? 'Under review' : 'Pending verification';
-      body = 'Your complaint is currently being reviewed by our team. We will notify you once it is processed.';
+      body =
+          'Your complaint is currently being reviewed by our team. We will notify you once it is processed.';
     } else if (isAdmin) {
       title = c.flagged ? 'Flagged complaint' : 'Needs admin review';
       body = (c.flagReason != null && c.flagReason!.trim().isNotEmpty)
@@ -405,8 +448,11 @@ class _ReviewNoticeBanner extends StatelessWidget {
         Icon(icon, color: accent, size: 22),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: accent)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 14, color: accent)),
             const SizedBox(height: 4),
             Text(body, style: const TextStyle(fontSize: 13, height: 1.4)),
           ]),
@@ -514,14 +560,17 @@ class _OfficeResponseBlock extends StatelessWidget {
             ),
             child: Text(
               statusLabel,
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: badgeColor),
+              style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: badgeColor),
             ),
           ),
         ]),
         const SizedBox(height: 10),
         if (responses.isEmpty)
           Text(
-            'No response from this office yet.',
+            'No progress update from this office yet.',
             style: TextStyle(color: context.mutedCol, fontSize: 13),
           )
         else
@@ -562,25 +611,37 @@ class _Timeline extends StatelessWidget {
                     border: Border.all(color: context.accentCol, width: 2),
                   ),
                 ),
-                if (i < items.length - 1) Expanded(child: Container(width: 2, color: context.borderCol)),
+                if (i < items.length - 1)
+                  Expanded(
+                      child: Container(width: 2, color: context.borderCol)),
               ]),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 18),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    StatusChip(items[i].status),
-                    Text(fmtDate(items[i].at), style: TextStyle(color: context.mutedCol, fontSize: 12)),
-                  ]),
-                  if (items[i].note.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(items[i].note, style: const TextStyle(height: 1.4)),
-                  ],
-                  if (items[i].by.isNotEmpty)
-                    Text('by ${items[i].by}', style: TextStyle(color: context.mutedCol, fontSize: 12)),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                          spacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            StatusChip(items[i].status),
+                            Text(fmtDate(items[i].at),
+                                style: TextStyle(
+                                    color: context.mutedCol, fontSize: 12)),
+                          ]),
+                      if (items[i].note.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(items[i].note,
+                            style: const TextStyle(height: 1.4)),
+                      ],
+                      if (items[i].by.isNotEmpty)
+                        Text('by ${items[i].by}',
+                            style: TextStyle(
+                                color: context.mutedCol, fontSize: 12)),
+                    ]),
               ),
             ),
           ]),
@@ -590,7 +651,8 @@ class _Timeline extends StatelessWidget {
 }
 
 class _FeedbackCard extends StatefulWidget {
-  const _FeedbackCard({required this.complaint, required this.canRate, required this.onDone});
+  const _FeedbackCard(
+      {required this.complaint, required this.canRate, required this.onDone});
   final Complaint complaint;
   final bool canRate;
   final VoidCallback onDone;
@@ -663,7 +725,8 @@ class _FeedbackCardState extends State<_FeedbackCard> {
   @override
   Widget build(BuildContext context) {
     final c = widget.complaint;
-    final isResolved = c.status == ComplaintStatus.resolved || c.status == ComplaintStatus.closed;
+    final isResolved = c.status == ComplaintStatus.resolved ||
+        c.status == ComplaintStatus.closed;
     final alreadyRated = c.rating != null;
 
     return _Box(
@@ -673,26 +736,34 @@ class _FeedbackCardState extends State<_FeedbackCard> {
           const Row(children: [
             Icon(Icons.star_rate_rounded, color: AppColors.gold, size: 22),
             SizedBox(width: 6),
-            Text('Citizen Feedback & Rating', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('Citizen Feedback & Rating',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 10),
           if (alreadyRated) ...[
             Row(children: [
               for (var i = 1; i <= 5; i++)
                 Icon(
-                  i <= (c.rating ?? 0) ? Icons.star_rounded : Icons.star_border_rounded,
+                  i <= (c.rating ?? 0)
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
                   color: AppColors.gold,
                   size: 28,
                 ),
               const SizedBox(width: 8),
-              Text('${c.rating}/5', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              Text('${c.rating}/5',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 15)),
             ]),
             if ((c.feedbackComment ?? '').isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: context.panelBg, borderRadius: BorderRadius.circular(12)),
-                child: Text(c.feedbackComment!, style: const TextStyle(height: 1.4)),
+                decoration: BoxDecoration(
+                    color: context.panelBg,
+                    borderRadius: BorderRadius.circular(12)),
+                child: Text(c.feedbackComment!,
+                    style: const TextStyle(height: 1.4)),
               ),
             ],
           ] else if (!isResolved) ...[
@@ -701,7 +772,8 @@ class _FeedbackCardState extends State<_FeedbackCard> {
               style: TextStyle(color: context.mutedCol, fontSize: 13),
             ),
           ] else if (widget.canRate) ...[
-            Text('How satisfied are you with the resolution?', style: TextStyle(color: context.mutedCol, fontSize: 13)),
+            Text('How satisfied are you with the resolution?',
+                style: TextStyle(color: context.mutedCol, fontSize: 13)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 4,
@@ -709,9 +781,12 @@ class _FeedbackCardState extends State<_FeedbackCard> {
                 for (var i = 1; i <= 5; i++)
                   IconButton(
                     tooltip: '$i star${i > 1 ? 's' : ''}',
-                    onPressed: _saving ? null : () => setState(() => _rating = i),
+                    onPressed:
+                        _saving ? null : () => setState(() => _rating = i),
                     icon: Icon(
-                      i <= _rating ? Icons.star_rounded : Icons.star_border_rounded,
+                      i <= _rating
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
                       color: AppColors.gold,
                       size: 32,
                     ),
@@ -740,8 +815,10 @@ class _FeedbackCardState extends State<_FeedbackCard> {
               onPressed: _saving ? null : _submit,
               child: _saving
                   ? const SizedBox(
-                      width: 20, height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.5, color: Colors.white))
                   : const Text('Submit Feedback'),
             ),
           ],
@@ -772,7 +849,7 @@ class _OfficeRespondCard extends StatefulWidget {
 class _OfficeRespondCardState extends State<_OfficeRespondCard> {
   final _form = GlobalKey<FormState>();
   final _msg = TextEditingController();
-  bool _resolved = true;
+  bool _resolved = false;
   bool _saving = false;
   String? _error;
   int? _selectedOfficeId;
@@ -780,8 +857,13 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
   List<AssignedOffice> get _offices {
     if (widget.d.assignedOffices.isNotEmpty) return widget.d.assignedOffices;
     final c = widget.d.complaint;
-    final ids = <int>[c.officeId, ...c.coOfficeIds.where((id) => id != c.officeId)];
-    return ids.map((id) => AssignedOffice(officeId: id, status: c.status.apiName)).toList();
+    final ids = <int>[
+      c.officeId,
+      ...c.coOfficeIds.where((id) => id != c.officeId)
+    ];
+    return ids
+        .map((id) => AssignedOffice(officeId: id, status: c.status.apiName))
+        .toList();
   }
 
   @override
@@ -790,6 +872,8 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
     _selectedOfficeId = widget.role == UserRole.staff
         ? widget.myOfficeId
         : widget.d.complaint.officeId;
+    _resolved = widget.d.assignedOffices
+        .any((o) => o.officeId == _selectedOfficeId && o.status == 'resolved');
   }
 
   @override
@@ -825,13 +909,18 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 56),
-            title: const Text('Office Response Saved', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            icon: const Icon(Icons.check_circle_rounded,
+                color: Color(0xFF2E7D32), size: 56),
+            title: const Text('Office Response Saved',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             content: Text(
               allResolved
-                  ? 'All assigned offices have responded ($resolvedCount/$totalOffices). The complaint is now ${serverStatus.label}.'
-                  : 'Your office response has been recorded ($resolvedCount/$totalOffices offices resolved). Overall status remains ${serverStatus.label} until all assigned offices respond.',
+                  ? 'All assigned offices have submitted their own updates and marked their work resolved ($resolvedCount/$totalOffices). The complaint is now ${serverStatus.label}.'
+                  : _resolved
+                      ? 'Your office has marked its part resolved ($resolvedCount/$totalOffices offices resolved). The overall complaint remains ${serverStatus.label} until every assigned office resolves its part.'
+                      : 'Your office progress update is saved separately and visible to the citizen. Overall status: ${serverStatus.label}.',
               textAlign: TextAlign.center,
               style: const TextStyle(height: 1.5),
             ),
@@ -839,7 +928,9 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
             actions: [
               ElevatedButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text('OK')),
+                child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24),
+                    child: Text('OK')),
               ),
             ],
           ),
@@ -869,7 +960,8 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
     return _Box(
       child: Form(
         key: _form,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(
             widget.role == UserRole.staff
                 ? 'Respond for ${officeById(targetId).shortName}'
@@ -878,20 +970,29 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
           ),
           const SizedBox(height: 12),
           if (isClosed)
-            const Text('This complaint is closed.', style: TextStyle(color: AppColors.muted))
+            const Text('This complaint is closed.',
+                style: TextStyle(color: AppColors.muted))
           else ...[
             if (widget.role == UserRole.admin && offices.length > 1) ...[
               DropdownButtonFormField<int>(
-                initialValue: offices.any((o) => o.officeId == targetId) ? targetId : offices.first.officeId,
+                initialValue: offices.any((o) => o.officeId == targetId)
+                    ? targetId
+                    : offices.first.officeId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Responding office'),
+                decoration:
+                    const InputDecoration(labelText: 'Responding office'),
                 items: offices
                     .map((o) => DropdownMenuItem(
                           value: o.officeId,
-                          child: Text(officeById(o.officeId).name, overflow: TextOverflow.ellipsis),
+                          child: Text(officeById(o.officeId).name,
+                              overflow: TextOverflow.ellipsis),
                         ))
                     .toList(),
-                onChanged: (v) => setState(() => _selectedOfficeId = v),
+                onChanged: (v) => setState(() {
+                  _selectedOfficeId = v;
+                  _resolved = widget.d.assignedOffices
+                      .any((o) => o.officeId == v && o.status == 'resolved');
+                }),
               ),
               const SizedBox(height: 12),
             ],
@@ -902,13 +1003,16 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
               maxLength: 2000,
               autofillHints: const [],
               decoration: const InputDecoration(
-                labelText: 'Office response *',
-                hintText: 'Describe the action taken by your office...',
+                labelText: 'Progress update *',
+                hintText:
+                    'What has your office found or done? What happens next?',
                 alignLabelWithHint: true,
               ),
               validator: (v) {
                 final t = (v ?? '').trim();
-                if (t.length < 2) return 'Please enter at least 2 characters.';
+                if (t.length < 10) {
+                  return 'Please describe the work or next step (at least 10 characters).';
+                }
                 if (t.length > 2000) {
                   return 'Keep the response under 2000 characters.';
                 }
@@ -920,7 +1024,9 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
               onChanged: (v) => setState(() => _resolved = v ?? true),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: const Text("Mark my office's part as resolved", style: TextStyle(fontSize: 13.5)),
+              title: const Text(
+                  "Mark only my office's assigned work as resolved",
+                  style: TextStyle(fontSize: 13.5)),
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
@@ -933,7 +1039,8 @@ class _OfficeRespondCardState extends State<_OfficeRespondCard> {
                   ? const SizedBox(
                       width: 22,
                       height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.5, color: Colors.white),
                     )
                   : const Text('Submit office response'),
             ),
@@ -982,7 +1089,10 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
     _categoryId = c.categoryId;
     _officeId = c.officeId;
     _coOfficeIds = widget.d.assignedOffices.isNotEmpty
-        ? widget.d.assignedOffices.map((a) => a.officeId).where((id) => id != _officeId).toSet()
+        ? widget.d.assignedOffices
+            .map((a) => a.officeId)
+            .where((id) => id != _officeId)
+            .toSet()
         : c.coOfficeIds.where((id) => id != _officeId).toSet();
   }
 
@@ -992,7 +1102,8 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Save reclassification?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        title: const Text('Save reclassification?',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         content: Text(
           'Category: ${categoryById(_categoryId).name}\n'
           'Primary office: ${officeById(_officeId).name}'
@@ -1000,10 +1111,14 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
           'This correction will also be saved for AI retraining.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Confirm')),
+            child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Text('Confirm')),
           ),
         ],
       ),
@@ -1030,9 +1145,12 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 56),
-            title: const Text('Reclassification Saved', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            icon: const Icon(Icons.check_circle_rounded,
+                color: Color(0xFF2E7D32), size: 56),
+            title: const Text('Reclassification Saved',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
             content: const Text(
               'Category and office routing have been updated, and the correction was recorded.',
               textAlign: TextAlign.center,
@@ -1042,7 +1160,9 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
             actions: [
               ElevatedButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Padding(padding: EdgeInsets.symmetric(horizontal: 24), child: Text('OK')),
+                child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24),
+                    child: Text('OK')),
               ),
             ],
           ),
@@ -1067,7 +1187,8 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
   Widget build(BuildContext context) {
     return _Box(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Reclassify / Reassign Offices', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        const Text('Reclassify / Reassign Offices',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         Text(
           'Correct the category or assigned offices if the AI routing needs adjustment.',
@@ -1079,7 +1200,9 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Category'),
           items: kCategories
-              .map((cat) => DropdownMenuItem(value: cat.id, child: Text(cat.name, overflow: TextOverflow.ellipsis)))
+              .map((cat) => DropdownMenuItem(
+                  value: cat.id,
+                  child: Text(cat.name, overflow: TextOverflow.ellipsis)))
               .toList(),
           onChanged: (v) {
             if (v == null) return;
@@ -1096,7 +1219,9 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Primary office'),
           items: kOffices
-              .map((o) => DropdownMenuItem(value: o.id, child: Text(o.name, overflow: TextOverflow.ellipsis)))
+              .map((o) => DropdownMenuItem(
+                  value: o.id,
+                  child: Text(o.name, overflow: TextOverflow.ellipsis)))
               .toList(),
           onChanged: (v) {
             if (v == null) return;
@@ -1107,7 +1232,11 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
           },
         ),
         const SizedBox(height: 12),
-        Text('Co-assigned offices', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: context.mutedCol)),
+        Text('Co-assigned offices',
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: context.mutedCol)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -1116,7 +1245,8 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
             for (final o in kOffices)
               if (o.id != _officeId)
                 FilterChip(
-                  label: Text(o.shortName, style: const TextStyle(fontSize: 12)),
+                  label:
+                      Text(o.shortName, style: const TextStyle(fontSize: 12)),
                   selected: _coOfficeIds.contains(o.id),
                   onSelected: (sel) {
                     setState(() {
@@ -1138,7 +1268,10 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
         OutlinedButton.icon(
           onPressed: _saving ? null : _save,
           icon: _saving
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.edit_note_rounded, size: 18),
           label: const Text('Save reclassification'),
         ),
@@ -1149,8 +1282,10 @@ class _ReclassifyCardState extends State<_ReclassifyCard> {
 
 /// EP-07: PATCH /api/complaints/{id}/status. Only legal next statuses are offered.
 class _UpdateCard extends StatefulWidget {
-  const _UpdateCard({required this.d, required this.onDone});
+  const _UpdateCard(
+      {required this.d, required this.role, required this.onDone});
   final ComplaintDetail d;
+  final UserRole role;
   final VoidCallback onDone;
 
   @override
@@ -1178,13 +1313,18 @@ class _UpdateCardState extends State<_UpdateCard> {
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Change status to ${next.label}?', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        title: Text('Change status to ${next.label}?',
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         content: const Text('The citizen will be notified of this update.'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Confirm')),
+            child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Text('Confirm')),
           ),
         ],
       ),
@@ -1197,7 +1337,8 @@ class _UpdateCardState extends State<_UpdateCard> {
       _error = null;
     });
     try {
-      final actualStatus = await api.updateStatus(id: widget.d.complaint.id, status: next, message: _msg.text);
+      final actualStatus = await api.updateStatus(
+          id: widget.d.complaint.id, status: next, message: _msg.text);
       if (!mounted) return;
       _msg.clear();
       setState(() {
@@ -1212,8 +1353,10 @@ class _UpdateCardState extends State<_UpdateCard> {
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            icon: const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 56),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            icon: const Icon(Icons.check_circle_rounded,
+                color: Color(0xFF2E7D32), size: 56),
             title: Text(
               statusChanged ? 'Status Updated' : 'Office Update Recorded',
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
@@ -1255,15 +1398,21 @@ class _UpdateCardState extends State<_UpdateCard> {
 
   @override
   Widget build(BuildContext context) {
-    final options = allowedNext(widget.d.complaint.status);
+    final options = allowedNext(widget.d.complaint.status)
+        .where((s) =>
+            widget.role != UserRole.staff || s != ComplaintStatus.reviewed)
+        .toList();
     return _Box(
       child: Form(
         key: _form,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Update status and respond', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Update status and respond',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 14),
           if (options.isEmpty)
-            const Text('This complaint is closed. No further updates are possible.',
+            const Text(
+                'This complaint is closed. No further updates are possible.',
                 style: TextStyle(color: AppColors.muted))
           else ...[
             DropdownButtonFormField<ComplaintStatus>(
@@ -1271,7 +1420,9 @@ class _UpdateCardState extends State<_UpdateCard> {
               initialValue: _next,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'New status *'),
-              items: options.map((s) => DropdownMenuItem(value: s, child: Text(s.label))).toList(),
+              items: options
+                  .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+                  .toList(),
               onChanged: (v) => setState(() => _next = v),
               validator: (v) => v == null ? 'Choose the new status.' : null,
             ),
@@ -1286,7 +1437,9 @@ class _UpdateCardState extends State<_UpdateCard> {
                 labelText: 'Response to the citizen (optional)',
                 alignLabelWithHint: true,
               ),
-              validator: (v) => (v ?? '').length > 500 ? 'Keep the response under 500 characters.' : null,
+              validator: (v) => (v ?? '').length > 500
+                  ? 'Keep the response under 500 characters.'
+                  : null,
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
@@ -1297,8 +1450,10 @@ class _UpdateCardState extends State<_UpdateCard> {
               onPressed: _saving ? null : _save,
               child: _saving
                   ? const SizedBox(
-                      width: 22, height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.5, color: Colors.white))
                   : const Text('Save update'),
             ),
           ],
@@ -1312,7 +1467,8 @@ class _VerificationPhotoCard extends StatelessWidget {
   const _VerificationPhotoCard({required this.c});
   final Complaint c;
 
-  void _openFullScreen(BuildContext context, String imageUrl, Map<String, String> headers) {
+  void _openFullScreen(
+      BuildContext context, String imageUrl, Map<String, String> headers) {
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -1334,7 +1490,8 @@ class _VerificationPhotoCard extends StatelessWidget {
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => const Padding(
                       padding: EdgeInsets.all(32),
-                      child: Text('Failed to load full image', style: TextStyle(color: Colors.white)),
+                      child: Text('Failed to load full image',
+                          style: TextStyle(color: Colors.white)),
                     ),
                   ),
                 ),
@@ -1366,13 +1523,17 @@ class _VerificationPhotoCard extends StatelessWidget {
         Icon(Icons.verified_outlined, size: 18, color: context.accentCol),
         const SizedBox(width: 8),
         Text('Verification Photo / Evidence',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: context.accentCol)),
+            style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: context.accentCol)),
         const Spacer(),
         if (c.isImageAttachment && imageUrl.isNotEmpty)
           TextButton.icon(
             onPressed: () => _openFullScreen(context, imageUrl, headers),
             icon: const Icon(Icons.zoom_in_rounded, size: 16),
-            label: const Text('View Full Screen', style: TextStyle(fontSize: 12)),
+            label:
+                const Text('View Full Screen', style: TextStyle(fontSize: 12)),
           ),
       ]),
       const SizedBox(height: 8),
@@ -1406,30 +1567,39 @@ class _VerificationPhotoCard extends StatelessWidget {
                       },
                       errorBuilder: (context, error, stackTrace) => Padding(
                         padding: const EdgeInsets.all(24),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.broken_image_rounded, size: 36, color: context.mutedCol),
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.broken_image_rounded,
+                              size: 36, color: context.mutedCol),
                           const SizedBox(height: 8),
                           Text(c.attachmentName ?? 'Attached photo',
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 13)),
                           const SizedBox(height: 4),
                           Text('Could not load image preview from server.',
-                              style: TextStyle(color: context.mutedCol, fontSize: 12)),
+                              style: TextStyle(
+                                  color: context.mutedCol, fontSize: 12)),
                         ]),
                       ),
                     ),
                   ),
                   Container(
                     margin: const EdgeInsets.all(10),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.65),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.touch_app_rounded, color: Colors.white, size: 14),
+                      Icon(Icons.touch_app_rounded,
+                          color: Colors.white, size: 14),
                       SizedBox(width: 4),
                       Text('Tap to expand',
-                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600)),
                     ]),
                   ),
                 ],
@@ -1447,20 +1617,24 @@ class _VerificationPhotoCard extends StatelessWidget {
             border: Border.all(color: context.borderCol),
           ),
           child: Row(children: [
-            Icon(Icons.description_outlined, color: context.accentCol, size: 28),
+            Icon(Icons.description_outlined,
+                color: context.accentCol, size: 28),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.attachmentName ?? 'Document attached',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                const SizedBox(height: 2),
-                Text('Verification document attached by citizen',
-                    style: TextStyle(color: context.mutedCol, fontSize: 12)),
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(c.attachmentName ?? 'Document attached',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    const SizedBox(height: 2),
+                    Text('Verification document attached by citizen',
+                        style:
+                            TextStyle(color: context.mutedCol, fontSize: 12)),
+                  ]),
             ),
           ]),
         ),
     ]);
   }
 }
-

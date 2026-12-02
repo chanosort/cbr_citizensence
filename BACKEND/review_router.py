@@ -185,8 +185,21 @@ def build_review_router(
             target_office = user.office_id
         else:
             target_office = data.office_id or (c.office_id or next(iter(assigned_ids), 1))
+            if target_office not in assigned_ids:
+                raise HTTPException(422, detail={
+                    'code': 'VALIDATION_ERROR',
+                    'message': 'Select an office assigned to this complaint.',
+                    'details': {'office_id': 'Office is not assigned to this complaint.'},
+                })
 
-        old_status = c.status
+        message = data.message.strip()
+        if len(message) < 10:
+            raise HTTPException(422, detail={
+                'code': 'VALIDATION_ERROR',
+                'message': 'Please provide a useful progress update of at least 10 characters.',
+                'details': {'message': 'Describe what your office is doing or what happens next.'},
+            })
+
         all_resolved, resolved_cnt, total_cnt = record_office_response(
             db,
             ComplaintOffice,
@@ -194,11 +207,12 @@ def build_review_router(
             c,
             office_id=target_office,
             staff_id=user.id,
-            message=data.message,
+            message=message,
             mark_office_resolved=data.resolved,
         )
-        if c.status != old_status:
-            notify_status_change(db, c, c.status, user)
+        # Every office's update matters even when another office already moved
+        # the overall complaint to In Progress.
+        notify_status_change(db, c, c.status, user, target_office)
         log_activity(
             db,
             user,
