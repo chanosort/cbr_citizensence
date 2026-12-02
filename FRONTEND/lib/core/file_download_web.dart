@@ -2,7 +2,10 @@
 import 'dart:html' as html;
 
 void downloadFileFromBytes(List<int> bytes, String fileName) {
-  final blob = html.Blob([bytes], 'text/csv');
+  final contentType = fileName.toLowerCase().endsWith('.xlsx')
+      ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      : 'text/csv';
+  final blob = html.Blob([bytes], contentType);
   final url = html.Url.createObjectUrlFromBlob(blob);
   html.AnchorElement(href: url)
     ..setAttribute('download', fileName)

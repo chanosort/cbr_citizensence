@@ -146,7 +146,7 @@ abstract class ApiService {
   Future<List<OfficeSummary>> adminOffices();
   Future<List<AppNotice>> notifications();
   Future<void> markNotificationsRead();
-  Future<List<int>> downloadReportCsvBytes(
+  Future<List<int>> downloadReportExcelBytes(
       {int days = 30, String? month, int? officeId, int? categoryId});
   Future<List<int>> downloadMyComplaintsCsvBytes();
   Future<ComplaintMessage> postComplaintMessage(
@@ -651,21 +651,21 @@ class HttpApiService implements ApiService {
     await _patch('/api/notifications/read', {});
   }
 
-  /// NEW: GET /api/reports/export-csv
+  /// GET /api/reports/export-xlsx
   @override
-  Future<List<int>> downloadReportCsvBytes(
+  Future<List<int>> downloadReportExcelBytes(
       {int days = 30, String? month, int? officeId, int? categoryId}) async {
     final q = <String, String>{'days': '$days'};
     if (month != null && month.isNotEmpty) q['month'] = month;
     if (officeId != null) q['office_id'] = '$officeId';
     if (categoryId != null) q['category_id'] = '$categoryId';
-    final uri = _u('/api/reports/export-csv', q);
+    final uri = _u('/api/reports/export-xlsx', q);
     final res = await http.get(uri, headers: _headers);
     if (res.statusCode >= 200 && res.statusCode < 300) {
       return res.bodyBytes;
     }
     throw ApiException(
-        res.statusCode, 'EXPORT_FAILED', 'Failed to export report CSV.');
+        res.statusCode, 'EXPORT_FAILED', 'Failed to export Excel report.');
   }
 
   @override
@@ -990,7 +990,7 @@ class MockApiService implements ApiService {
   Future<void> markNotificationsRead() async {}
 
   @override
-  Future<List<int>> downloadReportCsvBytes(
+  Future<List<int>> downloadReportExcelBytes(
       {int days = 30, String? month, int? officeId, int? categoryId}) async {
     await _lag();
     return utf8.encode(

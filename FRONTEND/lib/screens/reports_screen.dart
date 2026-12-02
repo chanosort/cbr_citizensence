@@ -80,7 +80,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           title: const Row(children: [
             Icon(Icons.download_rounded, color: AppColors.navy),
             SizedBox(width: 8),
-            Text('Export CSV Report', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('Export Excel Report', style: TextStyle(fontWeight: FontWeight.w800)),
           ]),
           content: SizedBox(
             width: 420,
@@ -90,6 +90,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: mode,
+                  isDense: true,
                   decoration: const InputDecoration(labelText: 'Report Type'),
                   items: const [
                     DropdownMenuItem(value: 'all', child: Text('All Time (All Complaints)')),
@@ -102,6 +103,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: selectedMonth,
+                    isDense: true,
                     decoration: const InputDecoration(labelText: 'Select Month'),
                     items: List.generate(18, (i) {
                       final d = DateTime(now.year, now.month - i, 1);
@@ -116,6 +118,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
                     initialValue: selectedDays,
+                    isDense: true,
                     decoration: const InputDecoration(labelText: 'Range'),
                     items: const [
                       DropdownMenuItem(value: 7, child: Text('Last 7 days')),
@@ -129,6 +132,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<int?>(
                   initialValue: selectedOffice,
+                  isDense: true,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Office Scope'),
                   items: [
                     const DropdownMenuItem<int?>(value: null, child: Text('All Offices (All Complaints)')),
@@ -145,7 +150,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ElevatedButton.icon(
               onPressed: () => Navigator.pop(ctx, true),
               icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Download CSV'),
+              label: const Text('Download Excel'),
             ),
           ],
         ),
@@ -158,7 +163,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     try {
       final exportDays = mode == 'all' ? 0 : (mode == 'days' ? selectedDays : 0);
       final exportMonth = mode == 'monthly' ? selectedMonth : null;
-      final bytes = await api.downloadReportCsvBytes(
+      final bytes = await api.downloadReportExcelBytes(
         days: exportDays,
         month: exportMonth,
         officeId: selectedOffice,
@@ -166,7 +171,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
       final scopeTag = selectedOffice == null ? 'AllOffices' : officeById(selectedOffice!).shortName.replaceAll(' ', '');
       final periodTag = exportMonth ?? (exportDays == 0 ? 'AllTime' : '${exportDays}days');
-      final fileName = 'CitizenSense_Report_${periodTag}_$scopeTag.csv';
+      final fileName = 'CitizenSense_Report_${periodTag}_$scopeTag.xlsx';
       downloadFileFromBytes(bytes, fileName);
       if (mounted) {
         await showCenterPromptDialog(
@@ -404,7 +409,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '+ ${d.rows.length - 15} more complaints. Click "Download Report" to export all ${d.total} rows as a formatted CSV.',
+                        '+ ${d.rows.length - 15} more complaints. Click "Download Report" to export all ${d.total} rows to Excel.',
                       style: TextStyle(color: context.mutedCol, fontSize: 12.5),
                     ),
                   ),
