@@ -641,42 +641,74 @@ def require_role(user: User, *roles):
     if user.role not in roles:
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'You are not authorized for this action.', 'details': {}})
 
-# ─── Email (Brevo HTTPS API only; Render free tier blocks outbound SMTP) ─────
+# ─── Email (Brevo HTTPS API primary for Render; SMTP fallback for localhost) ─────
+
+def _send_email_smtp(to: str, subject: str, body: str) -> bool:
+    """Send email via SMTP when running locally with SMTP_USER/SMTP_PASS configured."""
+    if not (SMTP_USER and SMTP_PASS):
+        return False
+    try:
+        import smtplib
+        from email.message import EmailMessage
+        from email.utils import parseaddr
+
+        _, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER)
+        msg = EmailMessage()
+        msg['Subject'] = subject
+        msg['From'] = APP_EMAIL_FROM or SMTP_USER
+        msg['To'] = to
+        msg.set_content(body)
+
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(SMTP_USER, SMTP_PASS)
+            server.send_message(msg, from_addr=sender_email or SMTP_USER, to_addrs=[to])
+        print(f'[SMTP] Email sent to {to} via {SMTP_HOST}:{SMTP_PORT}')
+        return True
+    except Exception as e:
+        print(f'\n[EMAIL ERROR] SMTP send failed to {to}: {e}')
+        return False
+
 
 def _send_email(to: str, subject: str, body: str):
-    """Send a plain-text email via Brevo HTTPS API (BREVO_API_KEY).
-    Never uses smtplib because Render free tier blocks outbound SMTP ports.
+    """Send a plain-text email via Brevo HTTPS API (Render/prod), falling back
+    to SMTP on localhost if BREVO_API_KEY is not set or fails.
     """
-    if not BREVO_API_KEY:
-        print(f'\n[EMAIL ERROR] BREVO_API_KEY is not configured; cannot send email to {to} (subject: {subject}).')
+    if BREVO_API_KEY:
+        try:
+            import urllib.request
+            from email.utils import parseaddr
+            sender_name, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER or 'noreply@citizensense.ph')
+            if not sender_email:
+                sender_email = 'noreply@citizensense.ph'
+            payload = json.dumps({
+                'sender': {'name': sender_name or 'CBR CitizenSense', 'email': sender_email},
+                'to': [{'email': to}],
+                'subject': subject,
+                'textContent': body,
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                'https://api.brevo.com/v3/smtp/email',
+                data=payload,
+                headers={
+                    'accept': 'application/json',
+                    'api-key': BREVO_API_KEY,
+                    'content-type': 'application/json',
+                },
+                method='POST',
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                print(f'[BREVO API] Email sent to {to} (status {resp.status})')
+                return
+        except Exception as e:
+            print(f'\n[EMAIL ERROR] Could not send email via Brevo HTTPS API to {to}: {e}')
+
+    if _send_email_smtp(to, subject, body):
         return
 
-    try:
-        import urllib.request
-        from email.utils import parseaddr
-        sender_name, sender_email = parseaddr(APP_EMAIL_FROM or SMTP_USER or 'noreply@citizensense.ph')
-        if not sender_email:
-            sender_email = 'noreply@citizensense.ph'
-        payload = json.dumps({
-            'sender': {'name': sender_name or 'CBR CitizenSense', 'email': sender_email},
-            'to': [{'email': to}],
-            'subject': subject,
-            'textContent': body,
-        }).encode('utf-8')
-        req = urllib.request.Request(
-            'https://api.brevo.com/v3/smtp/email',
-            data=payload,
-            headers={
-                'accept': 'application/json',
-                'api-key': BREVO_API_KEY,
-                'content-type': 'application/json',
-            },
-            method='POST',
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            print(f'[BREVO API] Email sent to {to} (status {resp.status})')
-    except Exception as e:
-        print(f'\n[EMAIL ERROR] Could not send email via Brevo HTTPS API to {to}: {e}')
+    print(f'\n[EMAIL ERROR] No working email transport (BREVO_API_KEY or SMTP_USER/SMTP_PASS) for {to} (subject: {subject}).')
 
 def _send_email_async(to: str, subject: str, body: str):
     """Send email in a background thread so API responses never block on SMTP/API I/O."""
