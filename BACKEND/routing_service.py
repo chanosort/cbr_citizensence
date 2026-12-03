@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
-from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, select
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 
@@ -19,8 +19,12 @@ def create_routing_models(Base):
         __tablename__ = 'complaint_offices_tbl'
         __table_args__ = (UniqueConstraint('complaint_id', 'office_id', name='uq_complaint_offices_pair'),)
         id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-        complaint_id: Mapped[int] = mapped_column(Integer, index=True)
-        office_id: Mapped[int] = mapped_column(Integer, index=True)
+        complaint_id: Mapped[int] = mapped_column(
+            Integer, ForeignKey('complaints_tbl.complaint_id', ondelete='CASCADE'), index=True
+        )
+        office_id: Mapped[int] = mapped_column(
+            Integer, ForeignKey('citizensense_offices_tbl.id', ondelete='RESTRICT'), index=True
+        )
         status: Mapped[str] = mapped_column(String(30), default='pending')
         updated_at: Mapped[datetime] = mapped_column(
             DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
@@ -29,9 +33,15 @@ def create_routing_models(Base):
     class ComplaintResponse(Base):
         __tablename__ = 'complaint_responses_tbl'
         id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-        complaint_id: Mapped[int] = mapped_column(Integer, index=True)
-        office_id: Mapped[int] = mapped_column(Integer, index=True)
-        staff_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+        complaint_id: Mapped[int] = mapped_column(
+            Integer, ForeignKey('complaints_tbl.complaint_id', ondelete='CASCADE'), index=True
+        )
+        office_id: Mapped[int] = mapped_column(
+            Integer, ForeignKey('citizensense_offices_tbl.id', ondelete='RESTRICT'), index=True
+        )
+        staff_id: Mapped[Optional[int]] = mapped_column(
+            ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True
+        )
         message: Mapped[str] = mapped_column(Text)
         created_at: Mapped[datetime] = mapped_column(
             DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
@@ -40,12 +50,24 @@ def create_routing_models(Base):
     class ClassificationCorrection(Base):
         __tablename__ = 'classification_corrections_tbl'
         id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-        complaint_id: Mapped[int] = mapped_column(Integer, index=True)
-        corrected_by_id: Mapped[int] = mapped_column(Integer)
-        old_category_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-        new_category_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-        old_office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-        new_office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+        complaint_id: Mapped[int] = mapped_column(
+            Integer, ForeignKey('complaints_tbl.complaint_id', ondelete='CASCADE'), index=True
+        )
+        corrected_by_id: Mapped[Optional[int]] = mapped_column(
+            ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True
+        )
+        old_category_id: Mapped[Optional[int]] = mapped_column(
+            Integer, ForeignKey('categories_tbl.category_id', ondelete='SET NULL'), nullable=True
+        )
+        new_category_id: Mapped[Optional[int]] = mapped_column(
+            Integer, ForeignKey('categories_tbl.category_id', ondelete='SET NULL'), nullable=True
+        )
+        old_office_id: Mapped[Optional[int]] = mapped_column(
+            Integer, ForeignKey('citizensense_offices_tbl.id', ondelete='SET NULL'), nullable=True
+        )
+        new_office_id: Mapped[Optional[int]] = mapped_column(
+            Integer, ForeignKey('citizensense_offices_tbl.id', ondelete='SET NULL'), nullable=True
+        )
         description: Mapped[str] = mapped_column(Text)
         created_at: Mapped[datetime] = mapped_column(
             DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

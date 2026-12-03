@@ -10,7 +10,7 @@ from fastapi import FastAPI, Depends, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, Response
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, ValidationError
-from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, select, func, text
+from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float, LargeBinary, ForeignKey, select, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
 try:
@@ -73,6 +73,63 @@ class Base(DeclarativeBase): pass
 
 
 
+OFFICE_SEEDS = [
+    (1, 'City Engineering Office'),
+    (2, 'City Health Office'),
+    (3, 'City Environment & Natural Resources Office (CENRO)'),
+    (4, 'City Social Welfare & Development Office (CSWDO)'),
+    (5, 'City Disaster Risk Reduction & Management Office (CDRRMO)'),
+    (6, 'City Public Safety Office (PSO)'),
+    (7, "City Mayor's Office"),
+]
+BARANGAY_SEEDS = [
+    (1, 'Antonio Luna'), (2, 'Bay-ang'), (3, 'Bayabas'), (4, 'Caasinan'),
+    (5, 'Cabinet'), (6, 'Calamba'), (7, 'Calibunan'), (8, 'Comagascas'),
+    (9, 'Concepcion'), (10, 'Del Pilar'), (11, 'Katugasan'), (12, 'Kauswagan'),
+    (13, 'La Union'), (14, 'Mabini'), (15, 'Mahaba'), (16, 'Poblacion 1'),
+    (17, 'Poblacion 2'), (18, 'Poblacion 3'), (19, 'Poblacion 4'),
+    (20, 'Poblacion 5'), (21, 'Poblacion 6'), (22, 'Poblacion 7'),
+    (23, 'Poblacion 8'), (24, 'Poblacion 9'), (25, 'Poblacion 10'),
+    (26, 'Poblacion 11'), (27, 'Poblacion 12'), (28, 'Puting Bato'),
+    (29, 'Sanghan'), (30, 'Soriano'), (31, 'Tolosa'),
+]
+
+
+class Office(Base):
+    __tablename__ = 'citizensense_offices_tbl'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(160), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Barangay(Base):
+    __tablename__ = 'citizensense_barangays_tbl'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+
+
+class ComplaintCategory(Base):
+    __tablename__ = 'categories_tbl'
+    category_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    category_name: Mapped[str] = mapped_column(String(100), unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class ComplaintStatus(Base):
+    __tablename__ = 'complaint_statuses_tbl'
+    status_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    status_name: Mapped[str] = mapped_column(String(50), unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class RiskLevel(Base):
+    __tablename__ = 'risk_levels_tbl'
+    risk_level_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    risk_name: Mapped[str] = mapped_column(String(50), unique=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
 class User(Base):
     __tablename__ = 'citizensense_users_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -83,7 +140,9 @@ class User(Base):
     # Roles: 'citizen' (default on self-registration), 'staff', 'admin'
     # Staff and admin accounts are created ONLY by an existing admin.
     role: Mapped[str] = mapped_column(String(20), default='citizen')
-    office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    office_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('citizensense_offices_tbl.id', ondelete='SET NULL'), nullable=True
+    )
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # Email must be verified before the account can log in
@@ -97,8 +156,12 @@ class User(Base):
 class UserAccessLog(Base):
     __tablename__ = 'citizensense_user_access_logs_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    target_user_id: Mapped[int] = mapped_column(Integer, index=True)
-    changed_by_id: Mapped[int] = mapped_column(Integer, index=True)
+    target_user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True, index=True
+    )
+    changed_by_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True, index=True
+    )
     action: Mapped[str] = mapped_column(String(20))
     reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -106,15 +169,27 @@ class UserAccessLog(Base):
 class ComplaintRow(Base):
     __tablename__ = 'complaints_tbl'
     id: Mapped[int] = mapped_column('complaint_id', Integer, primary_key=True, autoincrement=True)
-    citizen_id: Mapped[int] = mapped_column('user_id', Integer, index=True)
-    office_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    category_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
-    location_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
+    citizen_id: Mapped[int] = mapped_column(
+        'user_id', Integer, ForeignKey('citizensense_users_tbl.id', ondelete='RESTRICT'), index=True
+    )
+    office_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('citizensense_offices_tbl.id', ondelete='SET NULL'), nullable=True
+    )
+    category_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('categories_tbl.category_id', ondelete='RESTRICT'), nullable=True, default=1
+    )
+    location_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('citizensense_barangays_tbl.id', ondelete='SET NULL'), nullable=True, default=1
+    )
     location_details: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
     purok: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     landmark: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
-    risk_level_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=2)
-    status_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, default=1)
+    risk_level_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('risk_levels_tbl.risk_level_id', ondelete='RESTRICT'), nullable=True, default=2
+    )
+    status_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('complaint_statuses_tbl.status_id', ondelete='RESTRICT'), nullable=True, default=1
+    )
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     attachment_name: Mapped[Optional[str]] = mapped_column('attachment', String(255), nullable=True)
@@ -153,8 +228,12 @@ class Notification(Base):
     __tablename__ = 'citizensense_notifications_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
     # recipient user id
-    user_id: Mapped[int] = mapped_column(Integer, index=True)
-    complaint_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey('citizensense_users_tbl.id', ondelete='CASCADE'), index=True
+    )
+    complaint_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey('complaints_tbl.complaint_id', ondelete='SET NULL'), nullable=True
+    )
     # type: 'new_complaint' | 'status_update'
     type: Mapped[str] = mapped_column(String(30), default='new_complaint')
     text: Mapped[str] = mapped_column(Text)
@@ -164,8 +243,12 @@ class Notification(Base):
 class ComplaintMessage(Base):
     __tablename__ = 'citizensense_complaint_messages_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
-    complaint_id: Mapped[int] = mapped_column(Integer, index=True)
-    sender_id: Mapped[int] = mapped_column(Integer)
+    complaint_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey('complaints_tbl.complaint_id', ondelete='CASCADE'), index=True
+    )
+    sender_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True
+    )
     sender_role: Mapped[str] = mapped_column(String(20))
     sender_name: Mapped[str] = mapped_column(String(160))
     message: Mapped[str] = mapped_column(Text)
@@ -174,7 +257,9 @@ class ComplaintMessage(Base):
 class ActivityLog(Base):
     __tablename__ = 'citizensense_activity_logs_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
-    actor_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    actor_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True
+    )
     actor_name: Mapped[str] = mapped_column(String(160))
     actor_role: Mapped[str] = mapped_column(String(20))
     action: Mapped[str] = mapped_column(String(60))
@@ -191,7 +276,9 @@ class Announcement(Base):
     category: Mapped[str] = mapped_column(String(40), default='Announcement')
     status: Mapped[str] = mapped_column(String(20), default='approved')  # approved | pending | rejected
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_by_id: Mapped[int] = mapped_column(Integer, index=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey('citizensense_users_tbl.id', ondelete='SET NULL'), nullable=True, index=True
+    )
     created_by_name: Mapped[str] = mapped_column(String(160))
     created_by_role: Mapped[str] = mapped_column(String(20), default='admin')
     reviewed_by_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
@@ -208,7 +295,9 @@ class LoginAttempt(Base):
 class SecurityQuestion(Base):
     __tablename__ = 'citizensense_security_questions_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True, index=True)
-    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey('citizensense_users_tbl.id', ondelete='CASCADE'), index=True
+    )
     question: Mapped[str] = mapped_column(String(512))
     answer_hash: Mapped[str] = mapped_column(String(256))
     position: Mapped[int] = mapped_column(Integer, default=1)
@@ -216,7 +305,9 @@ class SecurityQuestion(Base):
 class ComplaintAttachment(Base):
     __tablename__ = 'complaint_attachments_tbl'
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    complaint_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    complaint_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey('complaints_tbl.complaint_id', ondelete='CASCADE'), unique=True, index=True
+    )
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(100))
     data: Mapped[bytes] = mapped_column(LargeBinary)
@@ -509,6 +600,18 @@ def verify_password(password: str, stored: str) -> bool:
 def seed_defaults():
     try:
         with SessionLocal() as db:
+            existing_office_ids = set(db.scalars(select(Office.id)).all())
+            for office_id, office_name in OFFICE_SEEDS:
+                if office_id not in existing_office_ids:
+                    db.add(Office(id=office_id, name=office_name, active=True))
+            db.flush()
+            existing_barangay_ids = set(db.scalars(select(Barangay.id)).all())
+            for barangay_id, barangay_name in BARANGAY_SEEDS:
+                if barangay_id not in existing_barangay_ids:
+                    db.add(Barangay(id=barangay_id, name=barangay_name))
+            db.flush()
+            db.commit()
+
             default_users = [
                 # ── 2 Administrators (Control All) ──────────────────────
                 {'name': 'Admin One (System Lead)', 'username': 'admin1', 'email': 'admin1@admin.com', 'role': 'admin', 'office_id': None},
@@ -1526,26 +1629,8 @@ _PRIORITY_RULES = [
     ]),
 ]
 
-_OFFICE_NAMES = {
-    1: 'City Engineering Office',
-    2: 'City Health Office',
-    3: 'City Environment & Natural Resources Office (CENRO)',
-    4: 'City Social Welfare & Development Office (CSWDO)',
-    5: 'City Disaster Risk Reduction & Management Office (CDRRMO)',
-    6: 'City Public Safety Office (PSO)',
-    7: "City Mayor's Office",
-}
-_BARANGAY_NAMES = {
-    1: 'Antonio Luna', 2: 'Bay-ang', 3: 'Bayabas', 4: 'Caasinan',
-    5: 'Cabinet', 6: 'Calamba', 7: 'Calibunan', 8: 'Comagascas',
-    9: 'Concepcion', 10: 'Del Pilar', 11: 'Katugasan', 12: 'Kauswagan',
-    13: 'La Union', 14: 'Mabini', 15: 'Mahaba', 16: 'Poblacion 1',
-    17: 'Poblacion 2', 18: 'Poblacion 3', 19: 'Poblacion 4',
-    20: 'Poblacion 5', 21: 'Poblacion 6', 22: 'Poblacion 7',
-    23: 'Poblacion 8', 24: 'Poblacion 9', 25: 'Poblacion 10',
-    26: 'Poblacion 11', 27: 'Poblacion 12', 28: 'Puting Bato',
-    29: 'Sanghan', 30: 'Soriano', 31: 'Tolosa',
-}
+_OFFICE_NAMES = dict(OFFICE_SEEDS)
+_BARANGAY_NAMES = dict(BARANGAY_SEEDS)
 
 def _nlp_classify(description: str, category_id: Optional[int] = None,
                   location_provided: bool = False):
@@ -2657,10 +2742,13 @@ def delete_staff_user(user_id: int, user: User = Depends(current_user), db: Sess
     if target.role != 'staff':
         raise HTTPException(403, detail={'code': 'FORBIDDEN', 'message': 'Only staff accounts can be deleted here.'})
     name = target.name
-    db.delete(target)
+    # Retain complaint, response, and audit history. FKs intentionally protect
+    # these records, so staff removal is a soft deactivation.
+    target.active = False
+    target.is_active = False
     db.commit()
-    _log_activity(db, user, 'delete_staff', f'{user.name} deleted staff account {name}.', 'user', user_id)
-    return ok({'message': f'Staff account "{name}" deleted.'})
+    _log_activity(db, user, 'delete_staff', f'{user.name} deactivated staff account {name}.', 'user', user_id)
+    return ok({'message': f'Staff account "{name}" was deactivated.'})
 
 @app.get('/api/admin/activity-logs')
 def get_activity_logs(
