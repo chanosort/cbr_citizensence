@@ -146,6 +146,9 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
                 showCitizen: _role != UserRole.citizen,
                 showId: _role != UserRole.citizen,
                 isStaff: _role == UserRole.staff,
+                onDelete: _role == UserRole.admin
+                    ? () => _deleteComplaint(c)
+                    : null,
               ),
             if (items.length > visible.length)
               Center(
@@ -160,6 +163,56 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
       );
     }
     return AppShell(title: label, activeLabel: label, child: body);
+  }
+
+  Future<void> _deleteComplaint(Complaint complaint) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete complaint?'),
+        content: Text(
+          'Delete complaint #${complaint.id} “${complaint.title}”? '
+          'This also removes its messages and attachments and cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Delete'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFB42318),
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await context.read<ApiService>().deleteComplaint(complaint.id);
+      if (!mounted) return;
+      setState(() {
+        _all?.removeWhere((item) => item.id == complaint.id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Complaint #${complaint.id} deleted.')),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to delete complaint. Please try again.')),
+      );
+    }
   }
 
   Widget _controls(int count) {
@@ -296,11 +349,13 @@ class _ComplaintTile extends StatelessWidget {
       {required this.c,
       required this.showCitizen,
       required this.showId,
-      this.isStaff = false});
+      this.isStaff = false,
+      this.onDelete});
   final Complaint c;
   final bool showCitizen;
   final bool showId;
   final bool isStaff;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -399,9 +454,21 @@ class _ComplaintTile extends StatelessWidget {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Icon(Icons.chevron_right_rounded,
-                          color: context.mutedCol),
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onDelete != null)
+                            IconButton(
+                              tooltip: 'Delete complaint',
+                              onPressed: onDelete,
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              color: const Color(0xFFB42318),
+                            ),
+                          Icon(Icons.chevron_right_rounded,
+                              color: context.mutedCol),
+                        ],
+                      ),
                     ),
                   ]),
             ),

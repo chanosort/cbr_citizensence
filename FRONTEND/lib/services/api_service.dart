@@ -99,6 +99,7 @@ abstract class ApiService {
 
   /// citizen: own (EP-04), staff: office (EP-06), admin: all.
   Future<List<Complaint>> listComplaints(UserRole role);
+  Future<void> deleteComplaint(int id);
   Future<ComplaintDetail> getComplaint(int id); // EP-05
   Future<ComplaintStatus> updateStatus(
       {required int id,
@@ -477,6 +478,11 @@ class HttpApiService implements ApiService {
       UserRole.admin => '/api/admin/complaints', // NEW
     };
     return _items(await _get(path)).map(Complaint.fromJson).toList();
+  }
+
+  @override
+  Future<void> deleteComplaint(int id) async {
+    await _delete('/api/admin/complaints/$id');
   }
 
   @override
@@ -1394,6 +1400,22 @@ class MockApiService implements ApiService {
     final me = _need();
     return _visible(me).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<void> deleteComplaint(int id) async {
+    await _lag(300);
+    if (_need().role != UserRole.admin) {
+      throw const ApiException(
+          403, 'FORBIDDEN', 'Only administrators can delete complaints.');
+    }
+    if (!_complaints.any((complaint) => complaint.id == id)) {
+      throw const ApiException(404, 'NOT_FOUND', 'Complaint not found.');
+    }
+    _complaints.removeWhere((complaint) => complaint.id == id);
+    _responses.remove(id);
+    _history.remove(id);
+    _officeStatuses.remove(id);
   }
 
   @override

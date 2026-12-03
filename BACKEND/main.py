@@ -1910,6 +1910,19 @@ def list_all(user: User = Depends(current_user), db: Session = Depends(get_db)):
     users_cache = {u.id: u for u in db.scalars(select(User)).all()}
     return ok({'items': [complaint_json(c, db, users_cache=users_cache) for c in rows]})
 
+@app.delete('/api/admin/complaints/{complaint_id}')
+def delete_complaint(complaint_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_role(user, 'admin')
+    complaint = db.get(ComplaintRow, complaint_id)
+    if not complaint:
+        raise HTTPException(404, detail={'code': 'NOT_FOUND', 'message': 'Complaint not found.'})
+
+    title = (complaint.title or '').strip()[:60]
+    db.delete(complaint)
+    db.commit()
+    _log_activity(db, user, 'delete_complaint', f'{user.name} deleted complaint #{complaint_id}: "{title}".', 'complaint', complaint_id)
+    return ok({'message': f'Complaint #{complaint_id} deleted.'})
+
 @app.get('/api/complaints/export-csv')
 def export_my_complaints_csv(
     token: Optional[str] = None,
