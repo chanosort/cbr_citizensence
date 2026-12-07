@@ -11,7 +11,6 @@ import 'screens/auth_otp_screens.dart';
 import 'screens/complaint_detail_screen.dart';
 import 'screens/complaints_list_screen.dart';
 import 'screens/dashboard_screen.dart';
-import 'screens/flagged_complaints_screen.dart' deferred as flagged_lib;
 import 'screens/login_screen.dart';
 import 'screens/misc_screens.dart';
 import 'screens/register_screen.dart';
@@ -76,7 +75,6 @@ GoRouter buildRouter(AuthProvider auth, {bool showSplash = true}) {
     '/complaint-tracking': UserRole.citizen,
     '/complaint-review': UserRole.staff,
     '/admin/complaints': UserRole.admin,
-    '/admin/flagged': UserRole.admin,
     '/reports-analytics': UserRole.admin,
     '/admin/users': UserRole.admin,
   };
@@ -220,16 +218,6 @@ GoRouter buildRouter(AuthProvider auth, {bool showSplash = true}) {
           _DeferredPage(
             load: users_lib.loadLibrary,
             builder: () => users_lib.UsersOfficesScreen(),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: '/admin/flagged',
-        pageBuilder: (c, s) => _noTransition(
-          s,
-          _DeferredPage(
-            load: flagged_lib.loadLibrary,
-            builder: () => flagged_lib.FlaggedComplaintsScreen(),
           ),
         ),
       ),

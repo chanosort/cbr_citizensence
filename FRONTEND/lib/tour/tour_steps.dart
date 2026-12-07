@@ -102,7 +102,7 @@ class TourCopy {
     TourStepText(
       id: 'admin_users',
       title: 'Manage Offices & Users',
-      description: 'Manage staff accounts, office assignments, and flagged complaints from the sidebar.',
+      description: 'Manage staff accounts and office assignments from the sidebar.',
     ),
     TourStepText(
       id: 'admin_menu',
