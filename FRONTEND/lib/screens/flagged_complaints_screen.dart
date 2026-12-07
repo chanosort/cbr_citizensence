@@ -441,7 +441,6 @@ class _FlaggedCard extends StatelessWidget {
           runSpacing: 10,
           children: [
             ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD32F2F)),
               onPressed: busy ? null : onApprove,
               icon: busy
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
